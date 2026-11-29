@@ -153,6 +153,8 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
   };
 
   const handleBackFromMatrix = () => {
+    setMatrixEdit(false);
+    setMatrixOpenBook(null);
     setSubScreen('main');
     if (onSubScreenChange) {
       onSubScreenChange('main', selectedStatusBook);
@@ -264,6 +266,10 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
     totalVerses: number;
   } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  // 상세 진도표 수동 체크 모드
+  const [matrixEdit, setMatrixEdit] = useState(false);
+  const [matrixOpenBook, setMatrixOpenBook] = useState<string | null>(null);
+  const [matrixConfirm, setMatrixConfirm] = useState<null | { kind: 'all' } | { kind: 'book'; book: string; chapters: number }>(null);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -2130,7 +2136,18 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
               </span>
             </div>
           </div>
-          <div className="w-6" />
+          <button
+            type="button"
+            onClick={() => {
+              setMatrixEdit((v) => !v);
+              setMatrixOpenBook(null);
+            }}
+            className={`px-3 py-1.5 rounded-full text-xs sm:text-sm font-black whitespace-nowrap cursor-pointer transition ${
+              matrixEdit ? 'bg-amber-300 text-slate-900' : 'bg-white/15 text-white hover:bg-white/25'
+            }`}
+          >
+            {matrixEdit ? '✓ 체크 완료' : '✏️ 수동 체크'}
+          </button>
         </header>
 
         {/* 상세 진도표: 책별 카드 + 진행 막대 (구약 → 신약) */}
@@ -2150,6 +2167,33 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
               </div>
             </div>
 
+            {matrixEdit && (
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 space-y-2">
+                <p className="text-xs sm:text-sm text-amber-900 font-bold leading-relaxed">
+                  ✏️ 수동 체크 모드 — 책을 누르면 장 번호가 열립니다. 장 번호를 누르면 완독 체크/해제됩니다.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMatrixConfirm({ kind: 'all' })}
+                    className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black cursor-pointer hover:bg-rose-100"
+                  >
+                    🔄 전체 초기화 (1,189장)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMatrixEdit(false);
+                      setMatrixOpenBook(null);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-black cursor-pointer hover:bg-slate-50"
+                  >
+                    체크 종료
+                  </button>
+                </div>
+              </div>
+            )}
+
             {[
               { label: '구약 성경', books: BIBLE_BOOKS.slice(0, 39) },
               { label: '신약 성경', books: BIBLE_BOOKS.slice(39) },
@@ -2159,7 +2203,9 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
                   <h3 className="text-sm sm:text-base font-black text-slate-600 whitespace-nowrap">
                     {group.label} ({group.books.length}권)
                   </h3>
-                  <span className="text-[11px] sm:text-xs text-slate-400 font-medium truncate">책 클릭 시 해당 성경으로 바로 이동</span>
+                  <span className="text-[11px] sm:text-xs text-slate-400 font-medium truncate">
+                    {matrixEdit ? '책 클릭 시 장별 체크' : '책 클릭 시 해당 성경으로 바로 이동'}
+                  </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
                   {group.books.map((book) => {
@@ -2173,13 +2219,20 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
                     }
                     const pct = Math.round((readCount / book.chaptersCount) * 100);
                     const complete = readCount >= book.chaptersCount;
+                    const isOpen = matrixEdit && matrixOpenBook === book.name;
                     return (
+                      <div key={book.id} className={isOpen ? 'col-span-2' : ''}>
                       <button
-                        key={book.id}
                         type="button"
-                        onClick={() => onNavigateToBible(book.name, firstUnread || 1, 1)}
-                        className="text-left bg-white rounded-2xl border border-slate-200 px-3.5 py-3 hover:border-indigo-300 active:scale-[0.98] transition cursor-pointer"
-                        title={`${book.name} ${firstUnread || 1}장으로 이동`}
+                        onClick={() =>
+                          matrixEdit
+                            ? setMatrixOpenBook(isOpen ? null : book.name)
+                            : onNavigateToBible(book.name, firstUnread || 1, 1)
+                        }
+                        className={`w-full text-left bg-white rounded-2xl border px-3.5 py-3 active:scale-[0.98] transition cursor-pointer ${
+                          isOpen ? 'border-amber-400 ring-2 ring-amber-100' : matrixEdit ? 'border-amber-200 hover:border-amber-400' : 'border-slate-200 hover:border-indigo-300'
+                        }`}
+                        title={matrixEdit ? `${book.name} 장별 체크` : `${book.name} ${firstUnread || 1}장으로 이동`}
                       >
                         <div className="flex items-center justify-between gap-1">
                           <span className="text-[15px] sm:text-base font-black text-slate-900 truncate">{book.name}</span>
@@ -2194,6 +2247,59 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
                           />
                         </div>
                       </button>
+                      {isOpen && (
+                        <div className="mt-2 rounded-2xl border border-amber-200 bg-amber-50/40 p-2.5 space-y-2.5">
+                          <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5">
+                            {Array.from({ length: book.chaptersCount }, (_, i) => i + 1).map((ch) => {
+                              const d =
+                                completedChapters.has(`${book.name}-${ch}`) || isChapterFullyRead(book.name, ch, completedVerses);
+                              return (
+                                <button
+                                  key={ch}
+                                  type="button"
+                                  onClick={() => {
+                                    if (d) markChapterRangeCompleted(book.name, ch, ch, false);
+                                    else markChapterRangeCompleted(book.name, ch, ch, true);
+                                  }}
+                                  className={`h-9 rounded-lg text-xs sm:text-sm font-black cursor-pointer transition active:scale-95 ${
+                                    d ? 'bg-indigo-600 text-white' : 'bg-white border border-slate-200 text-slate-500 hover:border-indigo-300'
+                                  }`}
+                                  title={d ? `${ch}장 체크 해제` : `${ch}장 완독 체크`}
+                                >
+                                  {d ? '✓' : ''}{ch}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                markChapterRangeCompleted(book.name, 1, book.chaptersCount, true);
+                                showToast(`${book.name} ${book.chaptersCount}장 전체를 완독으로 체크했습니다.`);
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-black cursor-pointer hover:bg-indigo-700"
+                            >
+                              ✓ 전체 체크
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMatrixConfirm({ kind: 'book', book: book.name, chapters: book.chaptersCount })}
+                              className="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black cursor-pointer hover:bg-rose-100"
+                            >
+                              🔄 {book.name} 초기화
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onNavigateToBible(book.name, firstUnread || 1, 1)}
+                              className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-black cursor-pointer hover:bg-slate-50"
+                            >
+                              📖 읽으러 가기
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      </div>
                     );
                   })}
                 </div>
@@ -2231,6 +2337,51 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
             </div>
           </div>
         </div>
+        {matrixConfirm && (
+          <div
+            className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMatrixConfirm(null);
+            }}
+          >
+            <div className="w-full max-w-sm bg-white rounded-3xl p-5 space-y-4 shadow-2xl">
+              <h3 className="text-base font-black text-slate-900">
+                {matrixConfirm.kind === 'all' ? '전체 진도 초기화' : `${matrixConfirm.book} 초기화`}
+              </h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                {matrixConfirm.kind === 'all'
+                  ? '성경 66권 1,189장의 완독 체크를 모두 지웁니다. 되돌릴 수 없습니다. 진행할까요?'
+                  : `${matrixConfirm.book} ${matrixConfirm.chapters}장의 완독 체크를 모두 지웁니다. 진행할까요?`}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMatrixConfirm(null)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-black cursor-pointer hover:bg-slate-200"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (matrixConfirm.kind === 'all') {
+                      resetAllReadingProgress();
+                      setMatrixOpenBook(null);
+                      showToast('전체 진도를 초기화했습니다.');
+                    } else {
+                      markChapterRangeCompleted(matrixConfirm.book, 1, matrixConfirm.chapters, false);
+                      showToast(`${matrixConfirm.book} 진도를 초기화했습니다.`);
+                    }
+                    setMatrixConfirm(null);
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white font-black cursor-pointer hover:bg-rose-700"
+                >
+                  초기화
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {renderModals()}
       </div>
     );

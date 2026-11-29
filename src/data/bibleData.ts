@@ -1191,6 +1191,9 @@ export function markChapterRangeCompleted(
 
 export function resetAllReadingProgress(): void {
   try {
+    // 사용자별 저장소(이메일 키)에 저장된 완독 기록 초기화
+    saveCompletedVerses(new Set<string>());
+    saveCompletedChapters(new Set<string>());
     localStorage.removeItem(READ_VERSES_STORAGE_KEY);
     localStorage.removeItem(COMPLETED_CHAPTERS_STORAGE_KEY);
     localStorage.removeItem(IN_PROGRESS_CHAPTERS_KEY);
