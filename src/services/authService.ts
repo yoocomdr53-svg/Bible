@@ -967,10 +967,8 @@ export function updateMemberReadingProgress(
     if (idx !== -1) {
       members[idx].currentBook = bookName;
       members[idx].currentChapter = chapterNumber;
-      members[idx].totalReadChapters = Math.max(
-        realCompletedChaptersCount,
-        (members[idx].totalReadChapters || 0) + deltaChapters
-      );
+      // 실제 완독한 장 수 (체크 해제·초기화 반영, 같은 장 반복 낭독은 1장)
+      members[idx].totalReadChapters = realCompletedChaptersCount;
       // 전체 1독(1,189장) 완료 시에만 1독으로 산정 (1,189장 미만은 0독)
       members[idx].currentReadingRound = Math.floor((members[idx].totalReadChapters || 0) / 1189);
       members[idx].lastActive = '방금 낭독';
@@ -1015,7 +1013,7 @@ export function updateMemberReadingProgress(
       localStorage.setItem(ADMIN_MEMBERS_KEY, JSON.stringify(members));
     }
 
-    const totalRead = members[idx]?.totalReadChapters || realCompletedChaptersCount;
+    const totalRead = realCompletedChaptersCount;
 
     // Update active session user if matching
     if (session) {

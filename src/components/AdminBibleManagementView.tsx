@@ -1,6 +1,7 @@
 import { RevelationAdminPanel } from './RevelationAdminPanel';
 import { MemberProgressTable } from './MemberProgressTable';
-import { fetchAllDetailedProgress, PROGRESS_SYNCED_EVENT } from '../services/memberProgressService';
+import { fetchAllDetailedProgress, nextChapterFromDone, PROGRESS_SYNCED_EVENT } from '../services/memberProgressService';
+import { sendPayloadToGoogleScript } from '../services/googleSheetsSync';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ChevronLeft,
@@ -203,11 +204,11 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
   } | null>(null);
 
   // Members state (회원가입한 실제 회원 데이터들로만 관리)
-  const [members, setMembers] = useState<MemberReadingProfile[]>(() => getOrSyncAdminMembers());
+  const [rawMembers, setMembers] = useState<MemberReadingProfile[]>(() => getOrSyncAdminMembers());
   const [memberSearch, setMemberSearch] = useState('');
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>('전체');
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>('전체');
-  const [selectedMember, setSelectedMember] = useState<MemberReadingProfile | null>(null);
+  const [selectedMemberRaw, setSelectedMember] = useState<MemberReadingProfile | null>(null);
 
   // Roster (회원 관리 명부) state & filters
   const [rosterSearch, setRosterSearch] = useState('');
@@ -245,16 +246,79 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
   // Recordings state (localStorage 연동 지속 보관)
   // 부서별 통독 현황: 회원별 실제 완독 장(시트 [통독_캠페인] 개인진도 기록)
   const [deptProgressMap, setDeptProgressMap] = useState<Map<string, Set<string>> | null>(null);
+  const [deptProgressUpdated, setDeptProgressUpdated] = useState<Map<string, string>>(new Map());
   const [deptProgressLoading, setDeptProgressLoading] = useState(false);
   const loadDeptProgress = async () => {
     setDeptProgressLoading(true);
     try {
       const r = await fetchAllDetailedProgress();
-      setDeptProgressMap(r.map);
+      if (r.ok) {
+        setDeptProgressMap(r.map);
+        setDeptProgressUpdated(r.updated);
+      }
     } finally {
       setDeptProgressLoading(false);
     }
   };
+
+  // 화면에 보이는 회원 진도 = 장별 완독 기록(상세 진도표) 기준으로 통일
+  //  완독 장수·통독 회차·현재 진행 장·마지막 활동을 모두 같은 기록에서 계산
+  const members = React.useMemo(() => {
+    if (!deptProgressMap) return rawMembers;
+    return rawMembers.map((m) => {
+      const email = String(m.email || '').toLowerCase().trim();
+      const done = deptProgressMap.get(email);
+      if (!done) return m;
+      const next = nextChapterFromDone(done);
+      const upd = deptProgressUpdated.get(email) || '';
+      return {
+        ...m,
+        totalReadChapters: done.size,
+        currentReadingRound: Math.floor(done.size / 1189),
+        currentBook: next ? next.book : m.currentBook,
+        currentChapter: next ? next.chapter : m.currentChapter,
+        lastActive: upd && upd > String(m.lastActive || '') ? upd : m.lastActive,
+      };
+    });
+  }, [rawMembers, deptProgressMap, deptProgressUpdated]);
+
+  // 열려 있는 회원 팝업도 최신 진도로 표시
+  const selectedMember = selectedMemberRaw ? members.find((x) => x.id === selectedMemberRaw.id) || selectedMemberRaw : null;
+
+  // 구글 시트 [회원_낭독진도]도 같은 값으로 맞춤 (다른 행만 수정)
+  const progressWritebackRef = useRef<string>('');
+  useEffect(() => {
+    if (!deptProgressMap) return;
+    const fixes = members.filter((m) => {
+      const raw = rawMembers.find((x) => x.id === m.id);
+      return (
+        raw &&
+        m.id &&
+        deptProgressMap.has(String(m.email || '').toLowerCase().trim()) &&
+        (raw.totalReadChapters !== m.totalReadChapters || raw.currentBook !== m.currentBook || raw.currentChapter !== m.currentChapter)
+      );
+    });
+    const sig = fixes.map((m) => `${m.id}:${m.totalReadChapters}:${m.currentBook}:${m.currentChapter}`).join('|');
+    if (!sig || sig === progressWritebackRef.current) return;
+    progressWritebackRef.current = sig;
+    fixes.forEach((m) => {
+      sendPayloadToGoogleScript(
+        {
+          action: 'dbUpdate',
+          table: '회원_낭독진도',
+          key: m.id,
+          values: {
+            완독장수: m.totalReadChapters,
+            현재통독회차: Math.floor((m.totalReadChapters || 0) / 1189),
+            현재성경: m.currentBook,
+            현재장: m.currentChapter,
+          },
+        },
+        undefined,
+        { enqueueOnFail: false }
+      ).catch(() => {});
+    });
+  }, [members, rawMembers, deptProgressMap]);
   useEffect(() => {
     loadDeptProgress();
     const onSynced = () => loadDeptProgress();
@@ -711,7 +775,13 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
 
   // KPI aggregates
   const totalMembersCount = members.length;
-  const activeTodayCount = members.filter((m) => m.lastActive.includes('오늘') || m.lastActive.includes('방금')).length;
+  const todayDot = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
+  })();
+  const activeTodayCount = members.filter(
+    (m) => m.lastActive.includes('오늘') || m.lastActive.includes('방금') || String(m.lastActive).startsWith(todayDot)
+  ).length;
   const completed12Count = members.filter((m) => Math.floor((m.totalReadChapters || 0) / 1189) >= 12).length;
   const totalRecordingsSum = members.reduce((sum, m) => sum + m.recordingsCount, 0);
 

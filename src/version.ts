@@ -2,7 +2,7 @@
 // Single source of truth for SuperBible app name and incremental versioning
 
 export const APP_NAME = 'SuperBible';
-export const APP_VERSION = 'Ver 2.9.3';
+export const APP_VERSION = 'Ver 2.9.4';
 export const APP_BUILD_DATE = '2026.11.26';
 export const APP_FULL_TITLE = `${APP_NAME} ${APP_VERSION}`;
 export const APP_SUBTITLE = '스마트 성경 통독 & 말씀 낭독 녹음 시스템';
@@ -15,6 +15,17 @@ export interface AppReleaseInfo {
 }
 
 export const APP_RELEASE_HISTORY: AppReleaseInfo[] = [
+  {
+    version: 'Ver 2.9.4',
+    name: 'SuperBible',
+    releaseDate: '2026.11.29',
+    changes: [
+      '관리자 화면의 모든 회원 진도(완독 장수·통독 회차·현재 진행 장·마지막 활동)를 상세 진도표(장별 완독 기록) 기준으로 통일',
+      '회원 목록·진도 현황·회원 팝업·12독 달성·오늘 참여·CSV 내보내기 모두 같은 값으로 표시',
+      '구글 시트 [회원_낭독진도]의 완독장수·현재성경·현재장도 같은 값으로 자동 보정',
+      '완독 장수가 반복 낭독 때마다 늘어나던 문제 수정 (실제 완독한 장 수로 계산)',
+    ],
+  },
   {
     version: 'Ver 2.9.3',
     name: 'SuperBible',
