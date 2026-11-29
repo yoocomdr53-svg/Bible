@@ -239,3 +239,41 @@ export async function fetchAllDetailedProgress(): Promise<{ ok: boolean; map: Ma
   }
   return { ok: res.success, map, message: res.success ? undefined : res.message };
 }
+
+/** 관리자: 회원 1명의 상세 진도(완독 장 집합)를 통째로 저장.
+ *  - 본인이면 이 기기 진도에 바로 반영 후 동기화
+ *  - 다른 회원이면 시트에 기록 → 그 회원 기기가 다음 동기화 때 받아감 */
+export async function saveMemberDetailedProgress(email: string, name: string, done: Set<string>): Promise<{ ok: boolean; message?: string }> {
+  const clean = String(email || '').toLowerCase().trim();
+  if (!clean) return { ok: false, message: '이메일이 없는 회원입니다.' };
+  const me = String(getActiveSession()?.email || '').toLowerCase().trim();
+  if (clean === me) {
+    applyDoneToLocal(clean, done, localDoneChapters(clean));
+    scheduleProgressUpload(800);
+    return { ok: true };
+  }
+  const key = progressKey(clean);
+  const code = encodeProgress(done);
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const values = {
+    캠페인명: `[개인진도] ${name || clean.split('@')[0]}`,
+    설명: code,
+    목표범위: clean,
+    시작일: `${now.getFullYear()}.${pad(now.getMonth() + 1)}.${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    참여자수: done.size,
+    평균달성률: Math.round((done.size / TOTAL) * 1000) / 10,
+    활성여부: PROGRESS_KIND,
+  };
+  const upd = await sendPayloadToGoogleScript({ action: 'dbUpdate', table: PROGRESS_SHEET, key, values }, undefined, { enqueueOnFail: false });
+  if (upd.success) return { ok: true };
+  if (/찾지 못/.test(upd.message || '')) {
+    const ins = await sendPayloadToGoogleScript(
+      { action: 'dbInsert', table: PROGRESS_SHEET, values: { 캠페인ID: key, ...values } },
+      undefined,
+      { enqueueOnFail: false }
+    );
+    return { ok: ins.success, message: ins.message };
+  }
+  return { ok: false, message: upd.message };
+}

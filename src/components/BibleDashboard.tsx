@@ -40,6 +40,7 @@ import { HymnView } from './HymnView';
 import { AppInstallModal } from './AppInstallModal';
 import { APP_NAME, APP_VERSION } from '../version';
 import { startProgressAutoUpload } from '../services/memberProgressService';
+import { AdminManualCheckPanel } from './AdminManualCheckPanel';
 
 interface BibleDashboardProps {
   user: User;
@@ -345,18 +346,21 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
           </div>
           <div className="px-4 py-3 space-y-3.5">
             {homeSub === 'bibleManage' ? (
-              <StatsView
-                user={user}
-                recordings={recordings}
-                onDeleteRecording={onDeleteRecording}
-                onNavigateToRecord={() => {
-                  setOpenInRecordingMode(true);
-                  setBibleSubView('reader');
-                  setActiveTab('bible');
-                }}
-                isEmbedded={true}
-                section="progress"
-              />
+              <>
+                <StatsView
+                  user={user}
+                  recordings={recordings}
+                  onDeleteRecording={onDeleteRecording}
+                  onNavigateToRecord={() => {
+                    setOpenInRecordingMode(true);
+                    setBibleSubView('reader');
+                    setActiveTab('bible');
+                  }}
+                  isEmbedded={true}
+                  section="progress"
+                />
+                {user.role === 'admin' && <AdminManualCheckPanel adminEmail={user.email} adminName={user.name} />}
+              </>
             ) : (
               <RevelationReadingCard
                 userEmail={user?.email}
