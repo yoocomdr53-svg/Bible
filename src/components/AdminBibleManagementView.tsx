@@ -1,5 +1,6 @@
 import { RevelationAdminPanel } from './RevelationAdminPanel';
 import { MemberProgressTable } from './MemberProgressTable';
+import { fetchAllDetailedProgress, PROGRESS_SAVED_EVENT } from '../services/memberProgressService';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ChevronLeft,
@@ -242,6 +243,33 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
   }, [editingMember?.id]);
 
   // Recordings state (localStorage 연동 지속 보관)
+  // 부서별 통독 현황: 회원별 실제 완독 장(시트 [통독_캠페인] 개인진도 기록)
+  const [deptProgressMap, setDeptProgressMap] = useState<Map<string, Set<string>> | null>(null);
+  const [deptProgressLoading, setDeptProgressLoading] = useState(false);
+  const loadDeptProgress = async () => {
+    setDeptProgressLoading(true);
+    try {
+      const r = await fetchAllDetailedProgress();
+      setDeptProgressMap(r.map);
+    } finally {
+      setDeptProgressLoading(false);
+    }
+  };
+  useEffect(() => {
+    loadDeptProgress();
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const onSaved = () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(loadDeptProgress, 1500);
+    };
+    window.addEventListener(PROGRESS_SAVED_EVENT, onSaved);
+    return () => {
+      window.removeEventListener(PROGRESS_SAVED_EVENT, onSaved);
+      if (t) clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const [recordings, setRecordings] = useState<MemberRecordingItem[]>(() => {
     try {
       const saved = localStorage.getItem(ADMIN_RECORDINGS_KEY);
@@ -1415,23 +1443,42 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
                     성경 전체 1,189장 완독 목표
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setAdminTab('members')}
-                  className="text-xs text-[#1b64b9] font-black hover:underline cursor-pointer"
-                >
-                  상세 보기 &gt;
-                </button>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={loadDeptProgress}
+                    className="text-xs text-slate-500 font-bold hover:text-slate-800 cursor-pointer"
+                    title="시트에서 최신 진도 다시 불러오기"
+                  >
+                    {deptProgressLoading ? '불러오는 중…' : '↻ 새로고침'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAdminTab('members')}
+                    className="text-xs text-[#1b64b9] font-black hover:underline cursor-pointer"
+                  >
+                    상세 보기 &gt;
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-2.5">
                 {OFFICIAL_DEPARTMENTS.map((deptName, idx) => {
-                  const deptMembers = members.filter((m) => m.department === deptName);
+                  const deptMembers = members.filter(
+                    (m) => String(m.department || '').replace(/\s/g, '') === deptName.replace(/\s/g, '')
+                  );
                   const count = deptMembers.length;
-                  // 부서 전체 구성원들이 낭독/통독한 누적 장수 합계
-                  const memberChapters = deptMembers.reduce((sum, m) => sum + (m.totalReadChapters || 0), 0);
-                  const deptRecordings = recordings.filter((r) => r.department === deptName);
-                  const totalRead = Math.max(memberChapters, deptRecordings.length);
+                  // 부서 구성원들이 실제로 완독한 장을 합침 (같은 장을 여러 명이 읽어도 1장으로 계산)
+                  const covered = new Set<string>();
+                  let participants = 0;
+                  deptMembers.forEach((m) => {
+                    const set = deptProgressMap?.get(String(m.email || '').toLowerCase().trim());
+                    if (set && set.size) {
+                      participants++;
+                      set.forEach((k) => covered.add(k));
+                    }
+                  });
+                  const totalRead = covered.size;
 
                   // 성경 66권 전체 1,189장 기준 부서 공동체 전체 통독 진행률 (한사람이 아닌 부서 전체 낭독 진행률)
                   const TOTAL_BIBLE_CHAPTERS = 1189;
@@ -1453,7 +1500,7 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="font-extrabold text-slate-900">{deptName}</span>
                           <span className="text-[11px] text-slate-500 font-medium truncate">
-                            (전체 {count}명 참여 · 총 {totalRead}/1,189장 완독)
+                            (구성원 {count}명 · 참여 {participants}명 · {totalRead.toLocaleString()}/1,189장 완독)
                           </span>
                         </div>
                         <span className="font-black text-slate-900 whitespace-nowrap ml-2">{progress}%</span>
@@ -1470,7 +1517,7 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
               </div>
 
               <div className="pt-1 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed font-medium">
-                💡 <strong className="text-slate-700">부서 전체 공동 통독:</strong> 한 사람이 아닌 경영팀, 지벳팀, 중고등부, 초등부, 다이나믹팀 각 부서의 모든 구성원이 함께 성경 전체 1,189장을 낭독해나가는 합산 진행률입니다.
+                💡 <strong className="text-slate-700">부서 전체 공동 통독:</strong> 각 부서 구성원들이 실제로 완독 체크한 장을 합친 진행률입니다. 같은 장을 여러 명이 읽어도 1장으로 세며, 체크 해제·초기화도 바로 반영됩니다. (참여 = 완독한 장이 1장 이상인 구성원)
               </div>
             </div>
 

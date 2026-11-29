@@ -146,3 +146,23 @@ export async function fetchMemberDetailedProgress(email: string): Promise<{ ok: 
   if (local.size) return { ok: true, data: { done: local, updated: '', source: 'device' } };
   return { ok: res.success, data: null, message: res.success ? undefined : res.message };
 }
+
+/** 관리자: 모든 회원의 상세 진도(이메일 → 완독 장 집합)를 시트에서 한 번에 읽음.
+ *  현재 로그인한 사용자는 이 기기의 최신 기록으로 덮어씀 (방금 체크한 내용 즉시 반영) */
+export async function fetchAllDetailedProgress(): Promise<{ ok: boolean; map: Map<string, Set<string>>; message?: string }> {
+  const map = new Map<string, Set<string>>();
+  const res = await sendPayloadToGoogleScript(
+    { action: 'dbList', table: PROGRESS_SHEET, where: { 활성여부: PROGRESS_KIND }, limit: 5000 },
+    undefined,
+    { enqueueOnFail: false }
+  );
+  if (res.success && Array.isArray(res.data?.rows)) {
+    res.data.rows.forEach((r: any) => {
+      const email = String(r['목표범위'] || '').toLowerCase().trim();
+      if (email && String(r['설명'] || '').startsWith('v1:')) map.set(email, decodeProgress(r['설명']));
+    });
+  }
+  const me = String(getActiveSession()?.email || '').toLowerCase().trim();
+  if (me) map.set(me, localDoneChapters(me));
+  return { ok: res.success, map, message: res.success ? undefined : res.message };
+}
