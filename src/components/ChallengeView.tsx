@@ -34,6 +34,7 @@ import {
 import { ReadingDayPlan, User } from '../types';
 import { AppInstallModal } from './AppInstallModal';
 import { APP_NAME, APP_VERSION } from '../version';
+import { syncMyDetailedProgress } from '../services/memberProgressService';
 
 export const READINGS_COUNT_KEY = 'superbible_completed_readings_count';
 
@@ -203,6 +204,8 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
   };
 
   const openMatrix = () => {
+    // 상세 진도표를 열 때 다른 기기 진도와 바로 동기화
+    syncMyDetailedProgress().catch(() => {});
     setSubScreen('matrix');
     if (onSubScreenChange) {
       onSubScreenChange('matrix', selectedStatusBook);

@@ -2,7 +2,7 @@
 // Single source of truth for SuperBible app name and incremental versioning
 
 export const APP_NAME = 'SuperBible';
-export const APP_VERSION = 'Ver 2.9.2';
+export const APP_VERSION = 'Ver 2.9.3';
 export const APP_BUILD_DATE = '2026.11.26';
 export const APP_FULL_TITLE = `${APP_NAME} ${APP_VERSION}`;
 export const APP_SUBTITLE = '스마트 성경 통독 & 말씀 낭독 녹음 시스템';
@@ -15,6 +15,15 @@ export interface AppReleaseInfo {
 }
 
 export const APP_RELEASE_HISTORY: AppReleaseInfo[] = [
+  {
+    version: 'Ver 2.9.3',
+    name: 'SuperBible',
+    releaseDate: '2026.11.29',
+    changes: [
+      '일독 진행표·상세 진도: 화면을 열 때 다른 기기(폰·PC)의 진도와 즉시 동기화',
+      '앱으로 돌아올 때, 화면이 켜져 있는 동안 30초마다 자동 동기화',
+    ],
+  },
   {
     version: 'Ver 2.9.2',
     name: 'SuperBible',

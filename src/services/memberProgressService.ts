@@ -196,7 +196,16 @@ export function startProgressAutoUpload(): void {
   started = true;
   window.addEventListener(PROGRESS_SAVED_EVENT, () => scheduleProgressUpload());
   window.addEventListener('superbible_chapter_read', () => scheduleProgressUpload());
-  scheduleProgressUpload(6000);
+  // 다른 기기에서 체크한 진도 받아오기: 앱으로 돌아올 때 + 화면이 켜져 있는 동안 30초마다
+  const onVisible = () => {
+    if (document.visibilityState === 'visible') scheduleProgressUpload(300);
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('focus', onVisible);
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && !timer) syncMyDetailedProgress().catch(() => {});
+  }, 30000);
+  scheduleProgressUpload(2500);
 }
 
 export interface MemberDetailedProgress {
