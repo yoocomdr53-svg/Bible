@@ -359,7 +359,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
                   isEmbedded={true}
                   section="progress"
                 />
-                {user.role === 'admin' && <AdminManualCheckPanel adminEmail={user.email} adminName={user.name} />}
+                <AdminManualCheckPanel adminEmail={user.email} adminName={user.name} isAdmin={user.role === 'admin'} />
               </>
             ) : (
               <RevelationReadingCard

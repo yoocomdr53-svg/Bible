@@ -10,20 +10,23 @@ import {
 interface Props {
   adminEmail: string;
   adminName?: string;
+  /** 관리자면 회원 선택 가능, 일반 성도는 본인 진도만 */
+  isAdmin?: boolean;
 }
 
 type Confirm = null | { kind: 'all' } | { kind: 'book'; book: string; chapters: number };
 
 /** 관리자: 성경 낭독 관리 화면 하단 — 회원을 골라 장별로 수동 완독 체크/해제·초기화 */
-export function AdminManualCheckPanel({ adminEmail, adminName }: Props) {
+export function AdminManualCheckPanel({ adminEmail, adminName, isAdmin = false }: Props) {
   const me = String(adminEmail || '').toLowerCase().trim();
   const members = useMemo(() => {
+    if (!isAdmin) return [{ email: me, name: adminName || '나', dept: '' }];
     const list = (getOrSyncAdminMembers() || [])
       .filter((m) => m.email)
       .map((m) => ({ email: String(m.email).toLowerCase().trim(), name: m.name, dept: m.department }));
     if (me && !list.some((m) => m.email === me)) list.unshift({ email: me, name: adminName || '관리자', dept: '' });
     return list;
-  }, [me, adminName]);
+  }, [me, adminName, isAdmin]);
 
   const [target, setTarget] = useState(me);
   const [done, setDone] = useState<Set<string>>(new Set());
@@ -125,15 +128,20 @@ export function AdminManualCheckPanel({ adminEmail, adminName }: Props) {
       <div className="flex items-start justify-between gap-2 flex-wrap">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="text-base sm:text-lg font-black text-slate-900">관리자 수동 성경 체크</h3>
-            <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black border border-amber-200">관리자 전용</span>
+            <h3 className="text-base sm:text-lg font-black text-slate-900">{isAdmin ? '관리자 수동 성경 체크' : '수동 성경 체크'}</h3>
+            {isAdmin && (
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-black border border-amber-200">관리자</span>
+            )}
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">회원을 선택하고 장 번호를 눌러 완독 체크/해제합니다.</p>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {isAdmin ? '회원을 선택하고 장 번호를 눌러 완독 체크/해제합니다.' : '책을 누르고 읽은 장 번호를 눌러 완독 체크/해제합니다.'}
+          </p>
         </div>
         <span className="text-xs font-bold text-slate-500 min-h-[1rem]">{status}</span>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-2">
+        {isAdmin ? (
         <select
           value={target}
           onChange={(e) => {
@@ -150,6 +158,9 @@ export function AdminManualCheckPanel({ adminEmail, adminName }: Props) {
             </option>
           ))}
         </select>
+        ) : (
+          <div className="flex-1" />
+        )}
         <div className="flex bg-slate-100 rounded-xl p-1">
           {(['OT', 'NT'] as const).map((t) => (
             <button
@@ -171,7 +182,7 @@ export function AdminManualCheckPanel({ adminEmail, adminName }: Props) {
 
       <div className="flex items-center justify-between gap-2 rounded-2xl bg-slate-50 border border-slate-100 px-3 py-2.5">
         <span className="text-sm font-black text-slate-800">
-          {targetInfo?.name || '회원'} 진도 <span className="text-indigo-600">{done.size}</span>
+          {isAdmin ? `${targetInfo?.name || '회원'} 진도` : '내 진도'} <span className="text-indigo-600">{done.size}</span>
           <span className="text-slate-400"> / {total.toLocaleString()}장</span>
         </span>
         <button
