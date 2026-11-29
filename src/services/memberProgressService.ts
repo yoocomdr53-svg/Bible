@@ -2,7 +2,14 @@
 // 저장 위치: [통독_캠페인] 시트에 회원 1명당 1행 (활성여부 = '개인진도')
 //   캠페인ID = 진도_<이메일>, 캠페인명 = [개인진도] 성명, 설명 = 장별 완독 비트(v1:base64),
 //   목표범위 = 이메일, 시작일 = 갱신 일시, 참여자수 = 완독 장수, 평균달성률 = 일독 진행률(%)
-import { BIBLE_BOOKS, getCompletedChapters, getCompletedVerses, isChapterFullyRead } from '../data/bibleData';
+import {
+  BIBLE_BOOKS,
+  getCompletedChapters,
+  getCompletedVerses,
+  isChapterFullyRead,
+  saveCompletedChapters,
+  saveCompletedVerses,
+} from '../data/bibleData';
 import { sendPayloadToGoogleScript } from './googleSheetsSync';
 import { getActiveSession } from './authService';
 
@@ -63,54 +70,122 @@ export function localDoneChapters(email?: string): Set<string> {
   return done;
 }
 
-let lastSent = '';
+export const PROGRESS_SYNCED_EVENT = 'superbible_progress_synced';
+const BASE_KEY = 'superbible_progress_sync_base_v1';
+let syncing = false;
+let again = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-/** 현재 로그인한 회원의 상세 진도를 시트에 올림 (내용이 바뀌었을 때만) */
-export async function uploadMyDetailedProgress(): Promise<void> {
+/** 시트 기록을 이 기기 진도에 반영 (완독 장 집합을 그대로 적용) */
+function applyDoneToLocal(email: string, result: Set<string>, current: Set<string>): void {
+  const chapters = getCompletedChapters(email);
+  const verses = getCompletedVerses(email);
+  // 완독 해제된 장: 장 표시와 절 기록을 지움
+  current.forEach((k) => {
+    if (!result.has(k)) {
+      chapters.delete(k);
+      const prefix = k + '-';
+      Array.from(verses).forEach((v) => {
+        if (v.startsWith(prefix)) verses.delete(v);
+      });
+    }
+  });
+  result.forEach((k) => chapters.add(k));
+  saveCompletedVerses(verses, email);
+  saveCompletedChapters(chapters, email);
+  window.dispatchEvent(new CustomEvent('superbible_verse_read_changed', { detail: { isSync: true } }));
+}
+
+/**
+ * 현재 로그인한 회원의 상세 진도를 시트와 동기화 (여러 기기 사용 대비 3방향 병합)
+ *  - 기준(base) = 이 기기가 마지막으로 시트와 맞춘 상태
+ *  - 장마다: 이 기기에서 바뀌었으면 이 기기 값, 아니면 시트 값 → 체크 해제·초기화도 보존
+ */
+export async function syncMyDetailedProgress(): Promise<void> {
+  if (syncing) {
+    again = true;
+    return;
+  }
   const user = getActiveSession();
   const email = String(user?.email || '').toLowerCase().trim();
   if (!email) return;
-  const done = localDoneChapters(email);
-  const code = encodeProgress(done);
-  const sig = email + '|' + code;
-  if (sig === lastSent) return;
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const stamp = `${now.getFullYear()}.${pad(now.getMonth() + 1)}.${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-  const values = {
-    캠페인명: `[개인진도] ${user?.name || email.split('@')[0]}`,
-    설명: code,
-    목표범위: email,
-    시작일: stamp,
-    참여자수: done.size,
-    평균달성률: Math.round((done.size / TOTAL) * 1000) / 10,
-    활성여부: PROGRESS_KIND,
-  };
-  const key = progressKey(email);
-  const upd = await sendPayloadToGoogleScript(
-    { action: 'dbUpdate', table: PROGRESS_SHEET, key, values },
-    undefined,
-    { enqueueOnFail: false }
-  );
-  let ok = upd.success;
-  if (!ok && /찾지 못/.test(upd.message || '')) {
-    const ins = await sendPayloadToGoogleScript(
-      { action: 'dbInsert', table: PROGRESS_SHEET, values: { 캠페인ID: key, ...values } },
+  syncing = true;
+  try {
+    const key = progressKey(email);
+    const res = await sendPayloadToGoogleScript(
+      { action: 'dbList', table: PROGRESS_SHEET, key, limit: 1 },
       undefined,
       { enqueueOnFail: false }
     );
-    ok = ins.success;
+    if (!res.success) return; // 통신 실패 시 덮어쓰지 않음
+    const row = Array.isArray(res.data?.rows) ? res.data.rows[0] : null;
+    const sheetCode = row && String(row['설명'] || '').startsWith('v1:') ? String(row['설명']) : '';
+    const sheet = decodeProgress(sheetCode);
+    let baseCode = '';
+    try {
+      baseCode = localStorage.getItem(`${BASE_KEY}_${email}`) || '';
+    } catch {}
+    const base = decodeProgress(baseCode);
+    const local = localDoneChapters(email);
+
+    const merged = new Set<string>();
+    for (const b of BIBLE_BOOKS) {
+      for (let ch = 1; ch <= b.chaptersCount; ch++) {
+        const k = `${b.name}-${ch}`;
+        const l = local.has(k);
+        const take = l !== base.has(k) ? l : sheet.has(k);
+        if (take) merged.add(k);
+      }
+    }
+    const mergedCode = encodeProgress(merged);
+    const localCode = encodeProgress(local);
+
+    if (mergedCode !== localCode) applyDoneToLocal(email, merged, local);
+
+    if (!row || mergedCode !== sheetCode) {
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const stamp = `${now.getFullYear()}.${pad(now.getMonth() + 1)}.${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const values = {
+        캠페인명: `[개인진도] ${user?.name || email.split('@')[0]}`,
+        설명: mergedCode,
+        목표범위: email,
+        시작일: stamp,
+        참여자수: merged.size,
+        평균달성률: Math.round((merged.size / TOTAL) * 1000) / 10,
+        활성여부: PROGRESS_KIND,
+      };
+      const w = row
+        ? await sendPayloadToGoogleScript({ action: 'dbUpdate', table: PROGRESS_SHEET, key, values }, undefined, { enqueueOnFail: false })
+        : await sendPayloadToGoogleScript(
+            { action: 'dbInsert', table: PROGRESS_SHEET, values: { 캠페인ID: key, ...values } },
+            undefined,
+            { enqueueOnFail: false }
+          );
+      if (!w.success) return;
+    }
+    try {
+      localStorage.setItem(`${BASE_KEY}_${email}`, mergedCode);
+    } catch {}
+    window.dispatchEvent(new CustomEvent(PROGRESS_SYNCED_EVENT));
+  } finally {
+    syncing = false;
+    if (again) {
+      again = false;
+      scheduleProgressUpload(1500);
+    }
   }
-  if (ok) lastSent = sig;
 }
+
+/** 이전 이름 호환 */
+export const uploadMyDetailedProgress = syncMyDetailedProgress;
 
 /** 진도 저장 직후 몇 초 모아서 한 번만 올림 */
 export function scheduleProgressUpload(delayMs = 4000): void {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     timer = null;
-    uploadMyDetailedProgress().catch(() => {});
+    syncMyDetailedProgress().catch(() => {});
   }, delayMs);
 }
 
@@ -148,7 +223,7 @@ export async function fetchMemberDetailedProgress(email: string): Promise<{ ok: 
 }
 
 /** 관리자: 모든 회원의 상세 진도(이메일 → 완독 장 집합)를 시트에서 한 번에 읽음.
- *  현재 로그인한 사용자는 이 기기의 최신 기록으로 덮어씀 (방금 체크한 내용 즉시 반영) */
+ *  (각 회원 기기가 동기화한 최신 기록) */
 export async function fetchAllDetailedProgress(): Promise<{ ok: boolean; map: Map<string, Set<string>>; message?: string }> {
   const map = new Map<string, Set<string>>();
   const res = await sendPayloadToGoogleScript(
@@ -162,7 +237,5 @@ export async function fetchAllDetailedProgress(): Promise<{ ok: boolean; map: Ma
       if (email && String(r['설명'] || '').startsWith('v1:')) map.set(email, decodeProgress(r['설명']));
     });
   }
-  const me = String(getActiveSession()?.email || '').toLowerCase().trim();
-  if (me) map.set(me, localDoneChapters(me));
   return { ok: res.success, map, message: res.success ? undefined : res.message };
 }

@@ -1,6 +1,6 @@
 import { RevelationAdminPanel } from './RevelationAdminPanel';
 import { MemberProgressTable } from './MemberProgressTable';
-import { fetchAllDetailedProgress, PROGRESS_SAVED_EVENT } from '../services/memberProgressService';
+import { fetchAllDetailedProgress, PROGRESS_SYNCED_EVENT } from '../services/memberProgressService';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ChevronLeft,
@@ -257,16 +257,9 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
   };
   useEffect(() => {
     loadDeptProgress();
-    let t: ReturnType<typeof setTimeout> | null = null;
-    const onSaved = () => {
-      if (t) clearTimeout(t);
-      t = setTimeout(loadDeptProgress, 1500);
-    };
-    window.addEventListener(PROGRESS_SAVED_EVENT, onSaved);
-    return () => {
-      window.removeEventListener(PROGRESS_SAVED_EVENT, onSaved);
-      if (t) clearTimeout(t);
-    };
+    const onSynced = () => loadDeptProgress();
+    window.addEventListener(PROGRESS_SYNCED_EVENT, onSynced);
+    return () => window.removeEventListener(PROGRESS_SYNCED_EVENT, onSynced);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
