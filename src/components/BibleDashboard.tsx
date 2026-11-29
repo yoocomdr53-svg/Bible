@@ -39,6 +39,7 @@ import { AdminBibleManagementView } from './AdminBibleManagementView';
 import { HymnView } from './HymnView';
 import { AppInstallModal } from './AppInstallModal';
 import { APP_NAME, APP_VERSION } from '../version';
+import { startProgressAutoUpload } from '../services/memberProgressService';
 
 interface BibleDashboardProps {
   user: User;
@@ -70,6 +71,11 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
   onOpenInstall,
 }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab || 'home');
+
+  // 개인 상세 진도를 구글 시트에 자동 업로드 (관리자 회원별 진도표용)
+  useEffect(() => {
+    startProgressAutoUpload();
+  }, []);
 
   useEffect(() => {
     if (initialTab) {

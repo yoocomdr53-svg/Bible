@@ -1,4 +1,5 @@
 import { RevelationAdminPanel } from './RevelationAdminPanel';
+import { MemberProgressTable } from './MemberProgressTable';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   ChevronLeft,
@@ -1815,7 +1816,7 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
                           className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg transition cursor-pointer flex items-center gap-1"
                         >
                           <BookOpen className="w-3.5 h-3.5 text-[#1b64b9]" />
-                          <span>낭독 진도 보기</span>
+                          <span>낭독 진도표 보기</span>
                         </button>
 
                         <div className="flex items-center gap-1.5">
@@ -2994,7 +2995,7 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
             if (e.target === e.currentTarget) setSelectedMember(null);
           }}
         >
-          <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100 flex flex-col max-h-[85vh]">
+          <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100 flex flex-col max-h-[90vh]">
             <div className="bg-[#0f172a] text-white p-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className={`w-10 h-10 rounded-full ${selectedMember.avatarColor} flex items-center justify-center font-black text-sm`}>
@@ -3045,6 +3046,9 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
                   </p>
                 )}
               </div>
+
+              {/* 회원 개인별 상세 진도표 */}
+              <MemberProgressTable email={selectedMember.email} name={selectedMember.name} />
 
               {/* Quick Actions inside Modal */}
               <div className="flex items-center gap-2 pt-1">

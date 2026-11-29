@@ -935,6 +935,7 @@ export function saveCompletedVerses(versesSet: Set<string>, userEmail?: string):
   try {
     const key = getUserScopeKey(READ_VERSES_STORAGE_KEY, userEmail);
     localStorage.setItem(key, JSON.stringify(Array.from(versesSet)));
+    window.dispatchEvent(new CustomEvent('superbible_progress_saved'));
   } catch (e) {
     console.error('Failed to save completed verses:', e);
   }
@@ -958,6 +959,7 @@ export function saveCompletedChapters(chaptersSet: Set<string>, userEmail?: stri
   try {
     const key = getUserScopeKey(COMPLETED_CHAPTERS_STORAGE_KEY, userEmail);
     localStorage.setItem(key, JSON.stringify(Array.from(chaptersSet)));
+    window.dispatchEvent(new CustomEvent('superbible_progress_saved'));
   } catch (e) {
     console.error('Failed to save completed chapters:', e);
   }
