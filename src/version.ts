@@ -2,8 +2,8 @@
 // Single source of truth for SuperBible app name and incremental versioning
 
 export const APP_NAME = 'SuperBible';
-export const APP_VERSION = 'Ver 2.9.4';
-export const APP_BUILD_DATE = '2026.11.26';
+export const APP_VERSION = 'Ver 3.0.0';
+export const APP_BUILD_DATE = '2026.12.02';
 export const APP_FULL_TITLE = `${APP_NAME} ${APP_VERSION}`;
 export const APP_SUBTITLE = '스마트 성경 통독 & 말씀 낭독 녹음 시스템';
 
@@ -15,6 +15,20 @@ export interface AppReleaseInfo {
 }
 
 export const APP_RELEASE_HISTORY: AppReleaseInfo[] = [
+  {
+    version: 'Ver 3.0.0',
+    name: 'SuperBible',
+    releaseDate: '2026.12.02',
+    changes: [
+      '전체 디자인 리뉴얼: Pretendard 글꼴, 부드러운 카드 그림자, 반투명 상단바',
+      '한글 줄바꿈을 단어 단위로 정리 (글자 중간 끊김·버튼 글자 두 줄 문제 해결)',
+      '하단 메뉴 개편: 홈 | 성경 · 찬송 · 도전일독 · 통계 | 설정 (떠 있는 둥근 메뉴바)',
+      '새 [통계] 메뉴: 내 통계 · 전체 회원 통계 · 관리자 통계(미활동 회원, 부서별 현황, 회원별 진도, CSV)',
+      '태블릿 가로·PC 화면: 가운데 정렬된 화면 폭, 홈은 2열 배치',
+      '홈 인사말 추가, 설정 화면 제목·관리자 메뉴 정리, 성경 책 이름 크기 자동 조절',
+      '안드로이드 앱(APK)이 배포된 최신 웹을 직접 불러오도록 변경 → 웹 배포 시 폰·태블릿 앱도 자동 업데이트 (새 APK 1회 재설치 필요)',
+    ],
+  },
   {
     version: 'Ver 2.9.4',
     name: 'SuperBible',

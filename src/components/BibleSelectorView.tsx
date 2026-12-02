@@ -204,13 +204,17 @@ export const BibleSelectorView: React.FC<BibleSelectorViewProps> = ({
                     key={book.id}
                     type="button"
                     onClick={() => handleSelectBook(book.name)}
-                    className={`h-14 sm:h-16 rounded-2xl flex items-center justify-center text-center p-1 border transition-all cursor-pointer active:scale-95 ${
+                    className={`h-14 sm:h-16 rounded-2xl flex items-center justify-center text-center px-0.5 py-1 overflow-hidden border transition-all cursor-pointer active:scale-95 ${
                       isSelected
                         ? 'bg-[#f59e0b] border-amber-500 text-slate-950 font-black shadow-md ring-2 ring-amber-400/50'
                         : 'bg-white text-slate-800 font-semibold border-slate-200/90 hover:bg-slate-50 shadow-2xs'
                     }`}
                   >
-                    <span className="text-[12px] sm:text-xs leading-tight line-clamp-2">
+                    <span
+                      className={`leading-tight tracking-tight ${
+                        book.name.length >= 6 ? 'text-[10.5px] sm:text-[12px]' : book.name.length >= 5 ? 'text-[11.5px] sm:text-[13px]' : 'text-[13px] sm:text-[14px]'
+                      } whitespace-nowrap`}
+                    >
                       {book.name}
                     </span>
                   </button>

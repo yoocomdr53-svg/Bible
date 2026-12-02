@@ -53,18 +53,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onLogout, onOp
   };
 
   return (
-    <div className="flex-1 overflow-y-auto smooth-scroll no-scrollbar bg-[#f8fafc] pb-24 text-slate-800 p-4 space-y-4">
+    <div className="flex-1 overflow-y-auto smooth-scroll no-scrollbar pb-28 text-slate-800 px-4 sm:px-6 py-4 space-y-4">
       {/* Title */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">시스템 및 계정 설정</h2>
-          <p className="text-xs text-slate-500">{APP_NAME} {APP_VERSION} & 로고스 학사 ERP 연동 관리</p>
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[12px] font-bold text-blue-600 tracking-wide">SETTINGS</p>
+          <h2 className="text-[22px] sm:text-[26px] font-extrabold text-slate-900 tracking-tight leading-tight">설정</h2>
+          <p className="text-xs text-slate-500 truncate">
+            {APP_NAME} {APP_VERSION} · 계정과 앱 환경
+          </p>
         </div>
         {onBackToHome && (
           <button
             type="button"
             onClick={onBackToHome}
-            className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#0083e3] text-xs font-bold transition flex items-center gap-1 cursor-pointer shadow-2xs"
+            className="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[13px] font-bold transition flex items-center gap-1 cursor-pointer shadow-soft whitespace-nowrap flex-shrink-0"
           >
             <span>← 홈으로</span>
           </button>
@@ -202,27 +205,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onLogout, onOp
       {/* Admin Management Card (관리자만 노출) */}
       {user.role === 'admin' && (
         <div className="bg-gradient-to-r from-amber-50 to-orange-50 rounded-2xl p-4 border border-amber-200/90 shadow-soft">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-black text-sm shadow-xs">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-black text-base shadow-xs flex-shrink-0">
                 👑
               </div>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <h4 className="text-xs font-black text-amber-950">관리자 성경관리</h4>
-                  <span className="text-[10px] bg-amber-200 text-amber-900 font-bold px-1.5 py-0.2 rounded-full">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <h4 className="text-[14px] font-extrabold text-amber-950 whitespace-nowrap">관리자 성경관리</h4>
+                  <span className="text-[10px] bg-amber-200 text-amber-900 font-bold px-1.5 py-0.5 rounded-full whitespace-nowrap">
                     관리자 전용
                   </span>
                 </div>
-                <p className="text-[11px] text-amber-800/90 mt-0.5">회원 성경낭독 진도, 음원 검수 및 수료증 발급</p>
+                <p className="text-[12px] text-amber-800/90 mt-0.5 truncate">회원 진도 · 음원 검수 · 수료증 발급</p>
               </div>
             </div>
             <button
               type="button"
               onClick={onOpenAdmin}
-              className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-xs cursor-pointer active:scale-95 transition shadow-xs flex-shrink-0"
+              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-[13px] cursor-pointer active:scale-95 transition shadow-xs flex-shrink-0 whitespace-nowrap"
             >
-              프로그램 열기
+              열기
             </button>
           </div>
         </div>

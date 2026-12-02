@@ -16,6 +16,7 @@ import {
   X,
   Sparkles,
   ChevronLeft,
+  BarChart3,
 } from 'lucide-react';
 import { ActiveTab, ActiveModal, User, BibleVerse, ReadingDayPlan, UserRecording } from '../types';
 import {
@@ -41,6 +42,7 @@ import { AppInstallModal } from './AppInstallModal';
 import { APP_NAME, APP_VERSION } from '../version';
 import { startProgressAutoUpload } from '../services/memberProgressService';
 import { AdminManualCheckPanel } from './AdminManualCheckPanel';
+import { StatsDashboardView } from './StatsDashboardView';
 
 interface BibleDashboardProps {
   user: User;
@@ -256,11 +258,11 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
   return (
     <div
       id="dashboardView"
-      className="w-full h-full bg-white flex flex-col relative overflow-hidden select-none z-20 text-slate-800"
+      className="w-full h-full flex flex-col relative overflow-hidden select-none z-20 text-slate-800"
     >
       {/* Top App Header (Brand Logo, Search, User Avatar) */}
       {activeTab !== 'bible' && activeTab !== 'admin' && activeTab !== 'hymn' && (
-        <header className="flex-shrink-0 bg-white border-b border-slate-100 z-30 px-3.5 sm:px-4 pt-2.5 pb-2 flex items-center justify-between">
+        <header className="flex-shrink-0 bg-white/85 backdrop-blur-md border-b border-slate-200/70 z-30 px-4 sm:px-5 pt-2.5 pb-2 flex items-center justify-between">
           {/* Brand: SuperBible Ver with High Quality App Icon */}
           <button
             onClick={() => { setHomeSub('main'); setActiveTab('home'); }}
@@ -378,7 +380,18 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
       {activeTab === 'home' && homeSub === 'main' && (
         <main className="flex-1 overflow-y-auto smooth-scroll no-scrollbar bg-[#f8fafc] pb-24">
           {/* Cards & Content Area */}
-          <div className="px-4 py-3 space-y-3.5">
+          <div className="px-4 sm:px-6 py-3 space-y-3.5">
+            {/* 인사말 */}
+            <div className="flex items-end justify-between gap-3 pt-1">
+              <div className="min-w-0">
+                <p className="text-[12.5px] font-semibold text-slate-500">
+                  {new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })}
+                </p>
+                <h1 className="text-[21px] sm:text-[24px] font-extrabold tracking-tight text-slate-900 leading-tight truncate">
+                  {user.name}님, 오늘도 말씀과 함께해요
+                </h1>
+              </div>
+            </div>
             {/* Top Sponsor Card: 갑자기 날아든 폭탄 */}
             <section className="bg-slate-100 rounded-xl border border-slate-200 overflow-hidden shadow-soft">
               <div className="px-3.5 py-2.5 flex items-center justify-between bg-white relative">
@@ -419,7 +432,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setHomeSub('bibleManage')}
-                className="text-left rounded-2xl p-3.5 bg-gradient-to-br from-[#2b2f7a] via-[#2a2466] to-[#4b1f6f] border border-indigo-400/40 shadow-md text-white active:scale-[0.98] transition cursor-pointer flex flex-col justify-between min-h-[128px]"
+                className="text-left rounded-2xl p-3.5 bg-gradient-to-br from-[#2b2f7a] via-[#2a2466] to-[#4b1f6f] border border-indigo-400/40 shadow-md text-white active:scale-[0.98] transition cursor-pointer flex flex-col justify-between min-h-[132px] shadow-[0_8px_24px_rgba(43,47,122,0.25)] hover:-translate-y-0.5"
               >
                 <div className="flex items-start justify-between gap-1">
                   <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center flex-shrink-0">
@@ -431,7 +444,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
                 </div>
                 <div className="mt-3">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[14.5px] font-black tracking-tight">성경 낭독 관리</span>
+                    <span className="text-[15px] font-extrabold tracking-tight whitespace-nowrap truncate">성경 낭독 관리</span>
                     <ChevronRight className="w-4 h-4 text-white/70 flex-shrink-0" />
                   </div>
                   <p className="text-[11px] text-indigo-100/80 mt-0.5 truncate">신약·구약 통독 진행현황</p>
@@ -441,7 +454,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setHomeSub('revManage')}
-                className="text-left rounded-2xl p-3.5 bg-gradient-to-br from-[#4a1d7a] via-[#3a1a63] to-[#24124a] border border-fuchsia-400/40 shadow-md text-white active:scale-[0.98] transition cursor-pointer flex flex-col justify-between min-h-[128px]"
+                className="text-left rounded-2xl p-3.5 bg-gradient-to-br from-[#4a1d7a] via-[#3a1a63] to-[#24124a] border border-fuchsia-400/40 shadow-md text-white active:scale-[0.98] transition cursor-pointer flex flex-col justify-between min-h-[132px] shadow-[0_8px_24px_rgba(43,47,122,0.25)] hover:-translate-y-0.5"
               >
                 <div className="flex items-start justify-between gap-1">
                   <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center flex-shrink-0">
@@ -453,7 +466,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
                 </div>
                 <div className="mt-3">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[14.5px] font-black tracking-tight">요한계시록 낭독</span>
+                    <span className="text-[15px] font-extrabold tracking-tight whitespace-nowrap truncate">요한계시록 낭독</span>
                     <ChevronRight className="w-4 h-4 text-white/70 flex-shrink-0" />
                   </div>
                   <p className="text-[11px] text-fuchsia-100/80 mt-0.5 truncate">서버 실시간 저장</p>
@@ -461,6 +474,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
               </button>
             </div>
 
+            <div className="grid gap-3.5 lg:grid-cols-2 lg:items-start">
             {/* 일일 통독 현황 (신약·구약 진행현황은 성경 낭독 관리로, 녹음 보관함은 맨 아래로 이동) */}
             <StatsView
               user={user}
@@ -477,13 +491,13 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
 
             {/* Daily Verse Section (오늘의 말씀 - 날짜별 365일 자동 갱신 및 순환 교체) */}
             <section className="bg-white rounded-3xl p-4 sm:p-5 shadow-soft border border-slate-100 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-[10px] font-bold text-white bg-[#0083e3] px-2 py-0.5 rounded-full shadow-2xs">
                       매일 자동 갱신
                     </span>
-                    <span className="text-xs font-bold text-slate-500">
+                    <span className="text-xs font-bold text-slate-500 truncate">
                       {user.name} 성도님을 위한 오늘의 은혜
                     </span>
                   </div>
@@ -502,11 +516,11 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                   <button
                     type="button"
                     onClick={handleCycleTodayVerse}
-                    className="px-2.5 py-1.5 bg-sky-50 hover:bg-sky-100 text-[#0083e3] rounded-xl text-xs font-bold flex items-center gap-1 transition cursor-pointer active:scale-95 border border-sky-100"
+                    className="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-[#0083e3] rounded-full text-xs font-bold flex items-center gap-1 whitespace-nowrap flex-shrink-0 transition cursor-pointer active:scale-95 border border-sky-100"
                     title="다른 은혜의 말씀으로 자동 교체"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
@@ -519,7 +533,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
                 {todayVerse.text}
               </blockquote>
 
-              <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-100">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-2 border-t border-slate-100">
                 <span className="flex items-center gap-1">
                   <span>📅</span>
                   <span>{new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })} 말씀</span>
@@ -527,12 +541,13 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => navigateToPortion(todayVerse.book, todayVerse.chapter, todayVerse.verse)}
-                  className="text-xs text-[#0083e3] font-bold hover:underline flex items-center gap-0.5 cursor-pointer"
+                  className="text-xs text-[#0083e3] font-bold hover:underline flex items-center gap-0.5 cursor-pointer whitespace-nowrap min-w-0 truncate"
                 >
-                  <span>본문 읽기 ({todayVerse.book} {todayVerse.chapter}장) &gt;</span>
+                  <span className="truncate">본문 읽기 ({todayVerse.book} {todayVerse.chapter}장) &gt;</span>
                 </button>
               </div>
             </section>
+            </div>
 
             {/* 3. 로고스 관리자 프로필 카드 (맨 아래쪽으로 이동) */}
             <section className="bg-gradient-to-r from-blue-50 via-white to-indigo-50/60 p-3.5 rounded-2xl border border-blue-100 shadow-soft">
@@ -674,18 +689,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
         />
       )}
 
-      {activeTab === 'stats' && (
-        <StatsView
-          user={user}
-          recordings={recordings}
-          onDeleteRecording={onDeleteRecording}
-          onNavigateToRecord={() => {
-            setOpenInRecordingMode(true);
-            setBibleSubView('reader');
-            setActiveTab('bible');
-          }}
-        />
-      )}
+      {activeTab === 'stats' && <StatsDashboardView user={user} />}
 
       {activeTab === 'challenge' && (
         <ChallengeView
@@ -773,9 +777,9 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
         )
       )}
 
-      {/* Floating Microphone Button with Badge 'N' */}
-      {activeTab !== 'bible' && activeTab !== 'admin' && activeTab !== 'hymn' && (
-        <aside className="absolute right-5 bottom-[70px] z-40">
+      {/* Floating Microphone Button with Badge 'N' (홈·도전일독에서만) */}
+      {(activeTab === 'home' || activeTab === 'challenge') && (
+        <aside className="absolute right-4 sm:right-6 bottom-[86px] z-40">
           <div className="relative">
             <button
               type="button"
@@ -796,69 +800,41 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
         </aside>
       )}
 
-      {/* Bottom Navigation Bar (홈 | 성경 | 찬송 | 도전!일독 | 설정 - Exact match to user screenshot) */}
+      {/* 하단 메뉴: 홈 | 성경 · 찬송 · 도전일독 · 통계 | 설정 */}
       {activeTab !== 'admin' && (
-        <nav className="flex-shrink-0 bg-white border-t border-slate-200/90 z-30 px-2 py-1.5 flex items-center justify-around">
-        {/* Tab 1: 홈 */}
-        <button
-          type="button"
-          onClick={() => { setHomeSub('main'); setActiveTab('home'); }}
-          className={`flex flex-col items-center justify-center py-1 px-3 transition-colors cursor-pointer ${
-            activeTab === 'home' ? 'text-[#0083e3]' : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Home className="w-5 h-5" />
-          <span className="text-[11px] font-bold mt-1">홈</span>
-        </button>
-
-        {/* Tab 2: 성경 (누르면 성경화면 -> 장화면 -> 절화면 3단계 즉시 시작) */}
-        <button
-          type="button"
-          onClick={handleOpenBibleSelector}
-          className={`flex flex-col items-center justify-center py-1 px-3 transition-colors cursor-pointer ${
-            activeTab === 'bible' ? 'text-[#0083e3]' : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <BookOpen className="w-5 h-5" />
-          <span className="text-[11px] font-medium mt-1">성경</span>
-        </button>
-
-        {/* Tab 3: 찬송 */}
-        <button
-          type="button"
-          onClick={() => setActiveTab('hymn')}
-          className={`flex flex-col items-center justify-center py-1 px-3 transition-colors cursor-pointer ${
-            activeTab === 'hymn' ? 'text-[#0083e3]' : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Music className="w-5 h-5" />
-          <span className="text-[11px] font-medium mt-1 whitespace-nowrap">찬송</span>
-        </button>
-
-        {/* Tab 4: 도전!일독 */}
-        <button
-          type="button"
-          onClick={handleOpenChallenge}
-          className={`flex flex-col items-center justify-center py-1 px-3 transition-colors cursor-pointer ${
-            activeTab === 'challenge' ? 'text-[#0083e3]' : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <CheckSquare className="w-5 h-5" />
-          <span className="text-[11px] font-medium mt-1 whitespace-nowrap">도전!일독</span>
-        </button>
-
-        {/* Tab 5: 설정 */}
-        <button
-          type="button"
-          onClick={() => setActiveTab('settings')}
-          className={`flex flex-col items-center justify-center py-1 px-3 transition-colors cursor-pointer ${
-            activeTab === 'settings' ? 'text-[#0083e3]' : 'text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Settings className="w-5 h-5" />
-          <span className="text-[11px] font-medium mt-1">설정</span>
-        </button>
-      </nav>
+        <nav className="flex-shrink-0 z-30 px-2.5 sm:px-4 pt-1.5 safe-bottom bg-gradient-to-t from-white via-white/95 to-white/70">
+          <div className="mx-auto max-w-xl grid grid-cols-6 items-center gap-0.5 rounded-2xl bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-[0_6px_24px_rgba(15,23,42,0.08)] px-1 py-1">
+            {(
+              [
+                { key: 'home', label: '홈', Icon: Home, onClick: () => { setHomeSub('main'); setActiveTab('home'); } },
+                { key: 'bible', label: '성경', Icon: BookOpen, onClick: handleOpenBibleSelector },
+                { key: 'hymn', label: '찬송', Icon: Music, onClick: () => setActiveTab('hymn') },
+                { key: 'challenge', label: '도전일독', Icon: CheckSquare, onClick: handleOpenChallenge },
+                { key: 'stats', label: '통계', Icon: BarChart3, onClick: () => setActiveTab('stats') },
+                { key: 'settings', label: '설정', Icon: Settings, onClick: () => setActiveTab('settings') },
+              ] as const
+            ).map(({ key, label, Icon, onClick }) => {
+              const on = activeTab === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={onClick}
+                  aria-label={label}
+                  aria-current={on ? 'page' : undefined}
+                  className={`group flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 transition-all cursor-pointer min-w-0 ${
+                    on ? 'bg-blue-50 text-[#1663e0]' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                  }`}
+                >
+                  <Icon className={`w-[21px] h-[21px] transition-transform ${on ? 'scale-105' : 'group-active:scale-90'}`} strokeWidth={on ? 2.4 : 2} />
+                  <span className={`text-[11px] leading-none whitespace-nowrap tracking-tight ${on ? 'font-extrabold' : 'font-semibold'}`}>
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       )}
 
       {/* 성경 검색 (개역한글 본문 전체 검색) */}
