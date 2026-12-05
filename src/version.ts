@@ -2,7 +2,7 @@
 // Single source of truth for SuperBible app name and incremental versioning
 
 export const APP_NAME = 'SuperBible';
-export const APP_VERSION = 'Ver 3.0.2';
+export const APP_VERSION = 'Ver 3.0.3';
 export const APP_BUILD_DATE = '2026.12.05';
 export const APP_FULL_TITLE = `${APP_NAME} ${APP_VERSION}`;
 export const APP_SUBTITLE = '스마트 성경 통독 & 말씀 낭독 녹음 시스템';
@@ -16,13 +16,21 @@ export interface AppReleaseInfo {
 
 export const APP_RELEASE_HISTORY: AppReleaseInfo[] = [
   {
+    version: 'Ver 3.0.3',
+    name: 'SuperBible',
+    releaseDate: '2026.12.05',
+    changes: [
+      '관리자 [시트 보기]: 구글 시트를 새 탭에서 바로 열기 (시트 소유 계정 yoocomdr57로 로그인·전환 후 열림)',
+      '관리자 성경관리 화면의 중복된 [스크립트 코드 복사] 버튼·안내 카드 정리 — 상단 [스크립트 코드 복사] 하나만 유지',
+    ],
+  },
+  {
     version: 'Ver 3.0.2',
     name: 'SuperBible',
     releaseDate: '2026.12.05',
     changes: [
       '요한계시록 낭독 횟수를 1–22장 전체 낭독 기준으로 변경 (하루에 다 읽든 나눠 읽든 22장이 채워지면 1회)',
       '낭독한 날짜순 리스트(최신순/오래된순): 날짜·읽은 장·누적 진행·완독 회차 표시, 관리자 화면 회원별 기록도 같은 리스트',
-      '관리자 [시트 보기]를 앱 안에서 바로 보기로 변경 — 구글 계정(yoocomdr53 등) 권한과 상관없이 모든 시트를 읽기 전용으로 확인·검색·CSV 저장',
     ],
   },
   {

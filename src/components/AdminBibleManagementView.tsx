@@ -1,6 +1,5 @@
 import { RevelationAdminPanel } from './RevelationAdminPanel';
 import { MemberProgressTable } from './MemberProgressTable';
-import { SheetViewerModal } from './SheetViewerModal';
 import { fetchAllDetailedProgress, nextChapterFromDone, PROGRESS_SYNCED_EVENT } from '../services/memberProgressService';
 import { sendPayloadToGoogleScript } from '../services/googleSheetsSync';
 import React, { useState, useEffect, useRef } from 'react';
@@ -1033,9 +1032,14 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
   };
 
   // Open real Google Spreadsheet in new tab
-  // 시트 보기: 앱 안에서 바로 보기 (구글 계정 권한과 무관)
-  const [sheetViewerOpen, setSheetViewerOpen] = useState(false);
-  const handleOpenSheet = () => setSheetViewerOpen(true);
+  // 시트 보기: 구글 시트를 새 탭에서 바로 열기 (시트 소유 계정 yoocomdr57로 열기)
+  const handleOpenSheet = () => {
+    const base = 'https://docs.google.com/spreadsheets/d/' + (sheetConfig.sheetId || '1a0LH7AT9F0l5UXdvnHQCojnK-vduQQ40nagRUxvLv3k') + '/edit';
+    const owner = sheetConfig.adminEmail || 'yoocomdr57@gmail.com';
+    // 이 계정이 브라우저에 로그인돼 있으면 바로 열리고, 아니면 로그인(계정 추가) 후 시트로 이동
+    const url = `https://accounts.google.com/AccountChooser?Email=${encodeURIComponent(owner)}&continue=${encodeURIComponent(base)}`;
+    window.open(url, '_blank');
+  };
 
   const handleOpenSheetInGoogle = () => {
     const url = sheetConfig.sheetUrl;
@@ -1213,10 +1217,10 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
             type="button"
             onClick={handleOpenSheet}
             className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-emerald-700 hover:bg-emerald-600 active:scale-95 text-white text-xs font-black rounded-xl flex items-center gap-1.5 shadow-sm transition cursor-pointer whitespace-nowrap"
-            title="구글 시트 내용을 앱 안에서 바로 보기"
+            title="구글 시트를 새 탭에서 바로 열기 (yoocomdr57 계정)"
           >
             <span>📊</span>
-            <span>시트 보기</span>
+            <span>시트 보기 ↗</span>
           </button>
           <button
             type="button"
@@ -1648,15 +1652,6 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
                 </div>
 
                 <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setShowAppsScriptModal(true)}
-                    className="px-3 py-2 bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 text-xs font-black rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5"
-                    title="Google Apps Script(Code.gs) 연동 코드 복사 및 전체보기"
-                  >
-                    <span>📋</span>
-                    <span>스크립트 코드</span>
-                  </button>
                   <button
                     type="button"
                     onClick={() => setShowAddMemberModal(true)}
@@ -2477,23 +2472,6 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
-                    onClick={handleCopyAppsScript}
-                    className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-950 text-xs font-black shadow-md transition cursor-pointer flex items-center gap-1.5 flex-shrink-0"
-                    title="Google Apps Script 연동 코드 클립보드 복사"
-                  >
-                    <Share2 className="w-3.5 h-3.5 text-slate-950 stroke-[2.5]" />
-                    <span>{copiedScript ? '✓ 복사 완료!' : '📋 스크립트 코드 복사'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowAppsScriptModal(true)}
-                    className="px-3 py-2 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold border border-white/20 transition cursor-pointer flex items-center gap-1 flex-shrink-0"
-                    title="전체 코드 및 가이드 팝업 열기"
-                  >
-                    <span>👁️ 코드 전체보기</span>
-                  </button>
-                  <button
-                    type="button"
                     onClick={handleTriggerSheetSync}
                     disabled={isSyncing}
                     className="px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-50 active:scale-95 text-emerald-800 text-xs font-black shadow-md transition cursor-pointer flex items-center gap-1.5 flex-shrink-0"
@@ -2560,10 +2538,10 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
                     type="button"
                     onClick={handleOpenSheet}
                     className="flex-1 sm:flex-none px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black text-sm shadow-md transition cursor-pointer flex items-center justify-center gap-2"
-                    title="구글 시트 내용을 앱 안에서 바로 보기"
+                    title="구글 시트를 새 탭에서 바로 열기 (yoocomdr57 계정)"
                   >
                     <span>📊</span>
-                    <span>시트 보기</span>
+                    <span>시트 보기 ↗</span>
                   </button>
 
                   <button
@@ -2687,131 +2665,6 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
                     </div>
                   </div>
                 )}
-              </div>
-            </div>
-
-            {/* 2. Google Apps Script One-Click Integration Setup (Placed Prominently at Top) */}
-            <div className="bg-gradient-to-br from-indigo-950 via-slate-900 to-blue-950 text-white rounded-3xl p-4 sm:p-5 shadow-xl border border-indigo-500/40 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl bg-amber-400 text-slate-950 flex items-center justify-center font-black text-xl shadow-md flex-shrink-0">
-                    ⚡
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <h4 className="text-base sm:text-lg font-black text-white tracking-tight">
-                        구글 앱스 스크립트(Apps Script) 연동 코드
-                      </h4>
-                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950">
-                        원클릭 복사
-                      </span>
-                    </div>
-                    <p className="text-xs text-indigo-200 mt-0.5">
-                      구글 시트 [확장 프로그램 &gt; Apps Script]에 붙여넣기만 하면 5개 마스터 시트가 자동 완성됩니다.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 w-full sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={handleCopyAppsScript}
-                    className={`flex-1 sm:flex-none px-4 py-2.5 text-xs font-black rounded-xl transition cursor-pointer flex items-center justify-center gap-2 shadow-lg active:scale-95 ${
-                      copiedScript
-                        ? 'bg-emerald-500 text-white shadow-emerald-500/30 ring-2 ring-emerald-300'
-                        : 'bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 shadow-amber-500/20'
-                    }`}
-                  >
-                    <Share2 className="w-4 h-4 stroke-[2.5]" />
-                    <span className="text-sm font-black">
-                      {copiedScript ? '✓ 클립보드 복사 완료!' : '📋 스크립트 코드 복사'}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowAppsScriptModal(true)}
-                    className="px-3.5 py-2.5 text-xs font-bold rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 transition cursor-pointer flex items-center justify-center gap-1.5 flex-shrink-0"
-                  >
-                    <span>👁️ 전체보기</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 5-Step Quick Instructions */}
-              <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-xs">
-                <div className="bg-black/30 backdrop-blur-xs rounded-xl p-2.5 border border-white/10">
-                  <span className="text-[10px] text-amber-300 font-bold block mb-0.5">STEP 1</span>
-                  <p className="text-[11px] text-slate-200">
-                    <strong className="text-white">구글 시트 열기</strong>
-                    <br />
-                    <span className="text-slate-400 text-[10px]">yoocomdr57@gmail.com</span>
-                  </p>
-                </div>
-                <div className="bg-black/30 backdrop-blur-xs rounded-xl p-2.5 border border-white/10">
-                  <span className="text-[10px] text-amber-300 font-bold block mb-0.5">STEP 2</span>
-                  <p className="text-[11px] text-slate-200">
-                    상단 <strong className="text-white">[확장 프로그램]</strong> &gt; <strong className="text-white">[Apps Script]</strong> 열기
-                  </p>
-                </div>
-                <div className="bg-black/30 backdrop-blur-xs rounded-xl p-2.5 border border-white/10">
-                  <span className="text-[10px] text-amber-300 font-bold block mb-0.5">STEP 3</span>
-                  <p className="text-[11px] text-slate-200">
-                    기존 코드 모두 지우고 <strong className="text-amber-300">[복사한 스크립트]</strong> 붙여넣기 후 저장 (Ctrl+S)
-                  </p>
-                </div>
-                <div className="bg-black/30 backdrop-blur-xs rounded-xl p-2.5 border border-white/10">
-                  <span className="text-[10px] text-emerald-300 font-bold block mb-0.5">STEP 4 (전면 초기화)</span>
-                  <p className="text-[11px] text-slate-200">
-                    함수 <strong className="text-emerald-300">[resetSpreadsheetCompletely]</strong> 선택 후 [실행] 클릭! (1초 초기화)
-                  </p>
-                </div>
-                <div className="bg-black/30 backdrop-blur-xs rounded-xl p-2.5 border border-white/10">
-                  <span className="text-[10px] text-sky-300 font-bold block mb-0.5">STEP 5 (배포 갱신)</span>
-                  <p className="text-[11px] text-slate-200">
-                    <strong className="text-sky-300">[배포]</strong> &gt; <strong className="text-white">[배포 관리]</strong> &gt; [연필] &gt; 버전 <strong className="text-sky-300">[새 버전]</strong> &gt; [배포] 클릭!
-                  </p>
-                </div>
-              </div>
-
-              {/* Code Snippet Box with Quick Copy Overlay */}
-              <div className="relative rounded-2xl bg-black/60 border border-white/10 p-3 text-[11px] font-mono overflow-hidden">
-                <div className="flex items-center justify-between pb-2 mb-2 border-b border-white/10 text-[10px] text-slate-400">
-                  <span className="flex items-center gap-1.5 font-bold text-slate-300">
-                    <span>📄 Code.gs</span>
-                    <span className="text-slate-500 font-normal">(총 135줄, 5개 마스터 시트 자동 생성 및 실시간 동기화 Web App)</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyAppsScript}
-                    className="text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 cursor-pointer bg-amber-400/10 px-2 py-0.5 rounded-md border border-amber-400/20"
-                  >
-                    <span>{copiedScript ? '✓ 복사됨' : '복사하기'}</span>
-                  </button>
-                </div>
-                <pre className="text-slate-300 overflow-x-auto max-h-32 no-scrollbar leading-relaxed">
-                  {generateAppsScriptCode('yoocomdr57@gmail.com').slice(0, 480)}...
-                </pre>
-              </div>
-
-              {/* Action Buttons: Open new Google Sheet or Trigger Sync */}
-              <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
-                <a
-                  href="https://docs.google.com/spreadsheets/u/0/create"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full sm:flex-1 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl text-xs flex items-center justify-center gap-1.5 transition text-center shadow-md cursor-pointer"
-                >
-                  <span>🔗 새 구글 시트 만들기 (새 창)</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={handleDownloadGoogleSheetTemplate}
-                  className="w-full sm:flex-1 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition border border-white/20 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-sky-400" />
-                  <span>5개 시트 템플릿 파일(CSV) 받기</span>
-                </button>
               </div>
             </div>
 
@@ -4036,14 +3889,6 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
                       <Download className="w-3 h-3" />
                       <span>파일 다운로드</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleCopyAppsScript}
-                      className="px-3 py-1 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg text-xs font-black shadow-xs flex items-center gap-1 transition cursor-pointer active:scale-95"
-                    >
-                      <Share2 className="w-3.5 h-3.5 stroke-[2.5]" />
-                      <span>{copiedScript ? '✓ 복사됨!' : '전체 복사'}</span>
-                    </button>
                   </div>
                 </div>
                 <div className="bg-slate-900 text-slate-200 rounded-2xl p-3.5 font-mono text-[11px] overflow-x-auto max-h-72 border border-slate-800 select-all leading-relaxed">
@@ -4178,8 +4023,6 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
           <span>{toastMessage}</span>
         </div>
       )}
-      {/* 앱 안에서 보는 구글 시트 */}
-      <SheetViewerModal open={sheetViewerOpen} onClose={() => setSheetViewerOpen(false)} sheetUrl={sheetConfig.sheetUrl} />
     </div>
   );
 };
