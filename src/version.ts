@@ -2,8 +2,8 @@
 // Single source of truth for SuperBible app name and incremental versioning
 
 export const APP_NAME = 'SuperBible';
-export const APP_VERSION = 'Ver 3.0.0';
-export const APP_BUILD_DATE = '2026.12.02';
+export const APP_VERSION = 'Ver 3.0.1';
+export const APP_BUILD_DATE = '2026.12.05';
 export const APP_FULL_TITLE = `${APP_NAME} ${APP_VERSION}`;
 export const APP_SUBTITLE = '스마트 성경 통독 & 말씀 낭독 녹음 시스템';
 
@@ -15,6 +15,17 @@ export interface AppReleaseInfo {
 }
 
 export const APP_RELEASE_HISTORY: AppReleaseInfo[] = [
+  {
+    version: 'Ver 3.0.1',
+    name: 'SuperBible',
+    releaseDate: '2026.12.05',
+    changes: [
+      '요한계시록 낭독관리: [날짜별 낭독 기록] 추가 — 낭독한 날짜와 1–11장 · 12–22장 낭독 횟수 표시',
+      '누적 횟수(1–11장 N회 · 12–22장 N회)와 낭독한 날 수 표시, 다른 기기에서 낭독한 기록도 구글 시트에서 합쳐서 표시',
+      '관리자 계시록 현황: 회원별 1–11장·12–22장 누적 횟수 열 추가, 회원을 누르면 날짜별 기록 표시',
+      '구글 시트 [계시록_낭독기록]의 구간 칸을 실제로 낭독한 장 기준으로 저장',
+    ],
+  },
   {
     version: 'Ver 3.0.0',
     name: 'SuperBible',

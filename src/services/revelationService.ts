@@ -133,6 +133,11 @@ function currentEmail(): string {
   return (currentSession()?.email || '').toLowerCase().trim();
 }
 
+/** 장 번호로 구간 판단 (1–11장 / 12–22장) */
+export function revSectionOf(chapter: number): RevSectionId {
+  return chapter >= REV_SECTIONS.B.start ? 'B' : 'A';
+}
+
 function sheetRow(chapter: number, d: string, when: Date) {
   const session = currentSession();
   const settings = getRevSettings();
@@ -141,7 +146,8 @@ function sheetRow(chapter: number, d: string, when: Date) {
     회원번호: memberIdForEmail(email),
     성명: session?.name || '',
     이메일: email,
-    구간: REV_SECTIONS[settings.section].label,
+    // 실제로 낭독한 장의 구간으로 기록 (설정 구간과 달라도 정확하게)
+    구간: REV_SECTIONS[revSectionOf(chapter)].label,
     장: chapter,
     낭독일자: d,
     일목표: settings.dailyGoal,
@@ -334,6 +340,7 @@ export interface RevMemberRow {
   week: RevPeriodStats;
   month: RevPeriodStats;
   lastDate: string;
+  daily: RevDailySummary;
 }
 
 export async function fetchRevelationAdminRows(): Promise<{ success: boolean; rows: RevMemberRow[]; message?: string }> {
@@ -373,10 +380,74 @@ export async function fetchRevelationAdminRows(): Promise<{ success: boolean; ro
       week: computePeriodStats(g.entries, settings, 'week'),
       month: computePeriodStats(g.entries, settings, 'month'),
       lastDate: g.entries.map((e) => e.d).sort().pop() || '',
+      daily: summarizeRevByDate(g.entries),
     });
   });
   rows.sort((a, b) => b.month.percent - a.month.percent || a.name.localeCompare(b.name));
   return { success: true, rows };
+}
+
+// ───────────── 날짜별 낭독 기록 (1–11장 · 12–22장 횟수) ─────────────
+export interface RevDaySection {
+  chapters: number[]; // 그날 읽은 서로 다른 장
+  rounds: number; // 그날 구간 11장을 모두 읽었으면 1 (하루 최대 1회)
+}
+export interface RevDayRow {
+  date: string; // YYYY-MM-DD
+  A: RevDaySection;
+  B: RevDaySection;
+}
+export interface RevDailySummary {
+  days: RevDayRow[]; // 최근 날짜 순
+  totalA: number; // 1–11장 누적 낭독 횟수
+  totalB: number; // 12–22장 누적 낭독 횟수
+  activeDays: number;
+}
+
+/** 낭독 기록(날짜·장)을 날짜별로 묶어 구간별 횟수 계산 */
+export function summarizeRevByDate(entries: { d: string; ch: number }[]): RevDailySummary {
+  const byDate = new Map<string, { A: Set<number>; B: Set<number> }>();
+  entries.forEach((e) => {
+    if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e.d) || !(e.ch >= 1 && e.ch <= 22)) return;
+    const g = byDate.get(e.d) || { A: new Set<number>(), B: new Set<number>() };
+    g[revSectionOf(e.ch)].add(e.ch);
+    byDate.set(e.d, g);
+  });
+  let totalA = 0;
+  let totalB = 0;
+  const days: RevDayRow[] = Array.from(byDate.entries())
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .map(([date, g]) => {
+      const mk = (set: Set<number>, id: RevSectionId): RevDaySection => {
+        const sec = REV_SECTIONS[id];
+        const full = set.size >= sec.end - sec.start + 1 ? 1 : 0;
+        return { chapters: Array.from(set).sort((a, b) => a - b), rounds: full };
+      };
+      const A = mk(g.A, 'A');
+      const B = mk(g.B, 'B');
+      totalA += A.rounds;
+      totalB += B.rounds;
+      return { date, A, B };
+    });
+  return { days, totalA, totalB, activeDays: days.length };
+}
+
+/** 이 회원의 구글 시트 기록 (다른 기기에서 낭독한 것 포함) */
+export async function fetchMyRevSheetEntries(email?: string): Promise<{ d: string; ch: number }[] | null> {
+  const e = (email || currentEmail()).toLowerCase().trim();
+  if (!e) return null;
+  const res = await sendPayloadToGoogleScript(
+    { action: 'dbList', table: REV_SHEET, where: { 이메일: e }, limit: 20000 },
+    undefined,
+    { enqueueOnFail: false }
+  );
+  if (!res.success || !Array.isArray(res.data?.rows)) return null;
+  return res.data.rows
+    .map((r: any) => ({
+      d: String(r['낭독일자'] || '').slice(0, 10).replace(/\./g, '-'),
+      ch: Number(r['장']),
+    }))
+    .filter((x: { d: string; ch: number }) => /^\d{4}-\d{2}-\d{2}$/.test(x.d) && x.ch >= 1 && x.ch <= 22);
 }
 
 export { getTodayDateString };

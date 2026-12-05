@@ -30,6 +30,7 @@ export const RevelationAdminPanel: React.FC<Props> = ({ members }) => {
   const [sectionFilter, setSectionFilter] = useState<'all' | 'A' | 'B'>('all');
   const [sortBy, setSortBy] = useState<RevPeriod>('month');
   const [loadedAt, setLoadedAt] = useState('');
+  const [openEmail, setOpenEmail] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -146,14 +147,24 @@ export const RevelationAdminPanel: React.FC<Props> = ({ members }) => {
               <th className="px-2 py-2">오늘</th>
               <th className="px-2 py-2">이번 주</th>
               <th className="px-2 py-2">이번 달</th>
+              <th className="px-2 py-2 whitespace-nowrap">1–11장 횟수</th>
+              <th className="px-2 py-2 whitespace-nowrap">12–22장 횟수</th>
               <th className="px-2 py-2">최근 낭독</th>
             </tr>
           </thead>
           <tbody>
             {view.map((r) => (
-              <tr key={r.email} className="border-t border-slate-100">
+              <React.Fragment key={r.email}>
+              <tr
+                className="border-t border-slate-100 cursor-pointer hover:bg-slate-50/70"
+                onClick={() => setOpenEmail(openEmail === r.email ? null : r.email)}
+                title="눌러서 날짜별 낭독 기록 보기"
+              >
                 <td className="px-2 py-2">
-                  <div className="font-bold text-slate-800">{r.name}</div>
+                  <div className="font-bold text-slate-800 whitespace-nowrap">
+                    {openEmail === r.email ? '▾ ' : '▸ '}
+                    {r.name}
+                  </div>
                   <div className="text-[10px] text-slate-400">
                     {r.memberId} · {(r as any).department}
                   </div>
@@ -163,12 +174,60 @@ export const RevelationAdminPanel: React.FC<Props> = ({ members }) => {
                 <Cell {...r.day} />
                 <Cell {...r.week} />
                 <Cell {...r.month} />
+                <td className="px-2 py-2 text-center whitespace-nowrap">
+                  <span className="text-xs font-black text-indigo-700">{r.daily.totalA}회</span>
+                </td>
+                <td className="px-2 py-2 text-center whitespace-nowrap">
+                  <span className="text-xs font-black text-fuchsia-700">{r.daily.totalB}회</span>
+                </td>
                 <td className="px-2 py-2 text-center text-[11px] text-slate-500 whitespace-nowrap">{r.lastDate || '-'}</td>
               </tr>
+              {openEmail === r.email && (
+                <tr className="bg-slate-50/60">
+                  <td colSpan={9} className="px-3 py-3">
+                    <div className="text-[11px] font-bold text-slate-500 mb-2">
+                      {r.name} · 날짜별 낭독 기록 ({r.daily.activeDays}일) — 하루에 구간 11장을 모두 읽으면 1회
+                    </div>
+                    <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+                      <table className="w-full text-[12px]">
+                        <thead className="bg-slate-50 text-slate-500 sticky top-0">
+                          <tr>
+                            <th className="text-left px-2.5 py-1.5 font-bold">낭독 날짜</th>
+                            <th className="px-2 py-1.5 font-bold">1–11장</th>
+                            <th className="px-2 py-1.5 font-bold">12–22장</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {r.daily.days.map((d) => {
+                            const cell = (x: { chapters: number[]; rounds: number }) =>
+                              x.rounds > 0 ? (
+                                <span className="font-black text-emerald-700">{x.rounds}회</span>
+                              ) : x.chapters.length ? (
+                                <span className="text-slate-500" title={`${x.chapters.join(', ')}장`}>
+                                  {x.chapters.length}/11장
+                                </span>
+                              ) : (
+                                <span className="text-slate-300">-</span>
+                              );
+                            return (
+                              <tr key={d.date}>
+                                <td className="px-2.5 py-1.5 font-bold text-slate-700 whitespace-nowrap tabular-nums">{d.date.replace(/-/g, '.')}</td>
+                                <td className="px-2 py-1.5 text-center">{cell(d.A)}</td>
+                                <td className="px-2 py-1.5 text-center">{cell(d.B)}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </React.Fragment>
             ))}
             {!loading && view.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-8 text-center text-slate-400">
+                <td colSpan={9} className="px-3 py-8 text-center text-slate-400">
                   아직 계시록 낭독 기록이 없습니다. 성도들이 홈 화면 [계시록 낭독관리]에서 낭독하면 여기에 나타납니다.
                 </td>
               </tr>

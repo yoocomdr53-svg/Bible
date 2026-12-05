@@ -16,6 +16,8 @@ import {
   toDateStr,
   RevResetScope,
   REV_RESET_LABEL,
+  summarizeRevByDate,
+  fetchMyRevSheetEntries,
 } from '../services/revelationService';
 
 interface Props {
@@ -61,6 +63,33 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
   const [checkDay, setCheckDay] = useState<'today' | 'yesterday'>('today');
   const [showReset, setShowReset] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // 날짜별 낭독 기록: 이 기기 기록 + 구글 시트 기록(다른 기기 포함)
+  const [sheetEntries, setSheetEntries] = useState<{ d: string; ch: number }[]>([]);
+  const [showAllDays, setShowAllDays] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      fetchMyRevSheetEntries(userEmail).then((r) => {
+        if (alive && r) setSheetEntries(r);
+      });
+    load();
+    const t = setInterval(load, 60000);
+    // 체크·해제·초기화 직후: 시트 반영을 기다렸다가 다시 불러옴 (그 사이엔 이 기기 기록만 표시)
+    let t2: ReturnType<typeof setTimeout> | null = null;
+    const onChange = () => {
+      setSheetEntries([]);
+      if (t2) clearTimeout(t2);
+      t2 = setTimeout(load, 4000);
+    };
+    window.addEventListener(REV_CHANGED_EVENT, onChange);
+    return () => {
+      alive = false;
+      clearInterval(t);
+      if (t2) clearTimeout(t2);
+      window.removeEventListener(REV_CHANGED_EVENT, onChange);
+    };
+  }, [userEmail]);
+  const daily = summarizeRevByDate([...getRevLog(userEmail), ...sheetEntries]);
 
   useEffect(() => {
     const refresh = () => setStats(getMyRevStats(userEmail));
@@ -222,6 +251,89 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
               })}
               <p className="text-[10px] text-slate-400">
                 체크하면 그 구간 11장을 읽은 것으로 기록되어 진행률과 관리자 화면에 반영됩니다. 다시 누르면 해제됩니다.
+              </p>
+            </div>
+
+            {/* 날짜별 낭독 기록 (1–11장 · 12–22장 횟수) */}
+            <div className="border border-slate-200 rounded-2xl p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-[14px] font-extrabold text-slate-900 whitespace-nowrap">날짜별 낭독 기록</h4>
+                <span className="text-[11px] text-slate-400 truncate">구글 시트에 자동 저장</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-xl bg-indigo-50 border border-indigo-100 px-2 py-2 text-center">
+                  <div className="text-[11px] font-bold text-indigo-700 whitespace-nowrap">1–11장</div>
+                  <div className="text-[20px] leading-tight font-extrabold text-indigo-900 tabular-nums">
+                    {daily.totalA}
+                    <span className="text-[12px] font-bold">회</span>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-fuchsia-50 border border-fuchsia-100 px-2 py-2 text-center">
+                  <div className="text-[11px] font-bold text-fuchsia-700 whitespace-nowrap">12–22장</div>
+                  <div className="text-[20px] leading-tight font-extrabold text-fuchsia-900 tabular-nums">
+                    {daily.totalB}
+                    <span className="text-[12px] font-bold">회</span>
+                  </div>
+                </div>
+                <div className="rounded-xl bg-slate-50 border border-slate-200 px-2 py-2 text-center">
+                  <div className="text-[11px] font-bold text-slate-600 whitespace-nowrap">낭독한 날</div>
+                  <div className="text-[20px] leading-tight font-extrabold text-slate-900 tabular-nums">
+                    {daily.activeDays}
+                    <span className="text-[12px] font-bold">일</span>
+                  </div>
+                </div>
+              </div>
+              {daily.days.length === 0 ? (
+                <p className="text-center text-[12px] text-slate-400 py-3">아직 낭독 기록이 없습니다.</p>
+              ) : (
+                <div className="rounded-xl border border-slate-100 overflow-hidden">
+                  <table className="w-full text-[12.5px]">
+                    <thead className="bg-slate-50 text-slate-500">
+                      <tr>
+                        <th className="text-left font-bold px-2.5 py-2">낭독 날짜</th>
+                        <th className="font-bold px-2 py-2 whitespace-nowrap">1–11장</th>
+                        <th className="font-bold px-2 py-2 whitespace-nowrap">12–22장</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {(showAllDays ? daily.days : daily.days.slice(0, 7)).map((r) => {
+                        const cell = (x: { chapters: number[]; rounds: number }, total: number, tone: string) =>
+                          x.rounds > 0 ? (
+                            <span className={`inline-block px-2 py-0.5 rounded-full text-[12px] font-extrabold ${tone}`}>{x.rounds}회</span>
+                          ) : x.chapters.length > 0 ? (
+                            <span className="text-[12px] font-bold text-slate-500" title={`${x.chapters.join(', ')}장`}>
+                              {x.chapters.length}/{total}장
+                            </span>
+                          ) : (
+                            <span className="text-slate-300">-</span>
+                          );
+                        const [y, m, d] = r.date.split('-').map(Number);
+                        const wd = ['일', '월', '화', '수', '목', '금', '토'][new Date(y, m - 1, d).getDay()];
+                        return (
+                          <tr key={r.date}>
+                            <td className="px-2.5 py-2 font-bold text-slate-800 whitespace-nowrap tabular-nums">
+                              {y}.{String(m).padStart(2, '0')}.{String(d).padStart(2, '0')} <span className="text-slate-400 font-semibold">({wd})</span>
+                            </td>
+                            <td className="px-2 py-2 text-center">{cell(r.A, 11, 'bg-indigo-100 text-indigo-800')}</td>
+                            <td className="px-2 py-2 text-center">{cell(r.B, 11, 'bg-fuchsia-100 text-fuchsia-800')}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {daily.days.length > 7 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllDays((v) => !v)}
+                  className="w-full text-[12px] font-bold text-slate-500 hover:text-slate-800 py-1"
+                >
+                  {showAllDays ? '최근 7일만 보기' : `전체 ${daily.days.length}일 보기`}
+                </button>
+              )}
+              <p className="text-[10.5px] text-slate-400 leading-relaxed">
+                하루에 구간 11장을 모두 낭독하면 그날 1회로 셉니다. 일부만 읽은 날은 읽은 장 수(예: 7/11장)로 표시됩니다.
               </p>
             </div>
 
