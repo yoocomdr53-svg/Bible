@@ -1522,3 +1522,109 @@ export function getRememberedId(): string {
     return '';
   }
 }
+
+// ───────────── 로그인 회원 ↔ 회원 명부 일치시키기 ─────────────
+const emailLocal = (e: string) => String(e || '').toLowerCase().trim().split('@')[0];
+
+/**
+ * 이메일(또는 아이디)에 해당하는 회원 명부의 회원을 찾는다.
+ * - 이메일이 같으면 그 회원
+ * - 아이디로 만든 임시 이메일(아이디@superbible.kr)이나 아이디만 있으면,
+ *   명부의 이메일 앞부분 또는 관리자메모의 "아이디: …" 와 비교 (딱 1명일 때만)
+ */
+export function findRosterMemberFor(emailOrId: string): MemberReadingProfile | null {
+  const key = String(emailOrId || '').toLowerCase().trim();
+  if (!key) return null;
+  const list = getOrSyncAdminMembers() || [];
+  const exact = list.find((m) => String(m.email || '').toLowerCase().trim() === key);
+  if (exact) return exact;
+  if (key.includes('@') && !key.endsWith('@superbible.kr')) return null;
+  const lp = emailLocal(key);
+  const cands = list.filter((m) => {
+    if (emailLocal(m.email || '') === lp) return true;
+    const mm = String(m.memo || '').match(/아이디:\s*([^\s)]+)/);
+    return !!mm && emailLocal(mm[1]) === lp;
+  });
+  return cands.length === 1 ? cands[0] : null;
+}
+
+/** 이 기기에 저장된 사용자별 기록(진도·계시록·녹음 등)을 새 이메일 이름으로 복사 */
+function migrateScopedKeys(oldEmail: string, newEmail: string): void {
+  const san = (e: string) => e.toLowerCase().replace(/[^a-z0-9]/g, '_');
+  const oldSuffix = `_${san(oldEmail)}`;
+  const newSuffix = `_${san(newEmail)}`;
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.endsWith(oldSuffix)) keys.push(k);
+    }
+    keys.forEach((k) => {
+      const nk = k.slice(0, -oldSuffix.length) + newSuffix;
+      const cur = localStorage.getItem(nk);
+      const val = localStorage.getItem(k);
+      if (val == null) return;
+      if (cur == null) {
+        localStorage.setItem(nk, val);
+        return;
+      }
+      // 둘 다 목록이면 합치기 (같은 값은 한 번만)
+      try {
+        const a = JSON.parse(cur);
+        const b = JSON.parse(val);
+        if (Array.isArray(a) && Array.isArray(b)) {
+          const seen = new Set(a.map((x: any) => JSON.stringify(x)));
+          b.forEach((x: any) => {
+            const s = JSON.stringify(x);
+            if (!seen.has(s)) {
+              seen.add(s);
+              a.push(x);
+            }
+          });
+          localStorage.setItem(nk, JSON.stringify(a));
+        }
+      } catch {}
+    });
+  } catch {}
+}
+
+/**
+ * 로그인한 사용자를 회원 명부와 맞춤: 아이디로 로그인해 임시 이메일(@superbible.kr)로 기록되던 문제 해결.
+ * 바뀌면 새 사용자 정보를 돌려줌 (없으면 null)
+ */
+export function reconcileSessionIdentity(): User | null {
+  const info = getActiveSessionInfo();
+  if (!info?.user?.email) return null;
+  const u = info.user;
+  const m = findRosterMemberFor(u.email);
+  if (!m || !m.email) return null;
+  const newEmail = String(m.email).toLowerCase().trim();
+  const sameEmail = newEmail === String(u.email).toLowerCase().trim();
+  const placeholderName = !u.name || /성도$/.test(u.name.trim()) && u.name.includes(emailLocal(u.email));
+  const needName = placeholderName && m.name && m.name !== u.name;
+  const needDept = !u.department && m.department;
+  if (sameEmail && !needName && !needDept) return null;
+  if (!sameEmail) migrateScopedKeys(u.email, newEmail);
+  const next: User = {
+    ...u,
+    email: sameEmail ? u.email : newEmail,
+    name: needName ? m.name : u.name,
+    department: needDept ? m.department : u.department,
+    avatarText: needName ? (m.name || u.name).slice(0, 1) : u.avatarText,
+  };
+  saveActiveSession(next, info.loginId);
+  // 등록 계정 정보도 같은 이메일로 (다음 로그인부터 바로 맞게)
+  try {
+    const accounts: RegisteredAccount[] = JSON.parse(localStorage.getItem(REGISTRY_KEY) || '[]');
+    let changed = false;
+    accounts.forEach((a) => {
+      const aEmail = String(a.user?.email || '').toLowerCase().trim();
+      if (aEmail === String(u.email).toLowerCase().trim() && a.user) {
+        a.user = { ...a.user, email: next.email, name: next.name, department: next.department };
+        changed = true;
+      }
+    });
+    if (changed) localStorage.setItem(REGISTRY_KEY, JSON.stringify(accounts));
+  } catch {}
+  return next;
+}

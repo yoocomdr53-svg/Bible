@@ -18,6 +18,7 @@ import {
 import {
   getActiveSession,
   saveActiveSession,
+  reconcileSessionIdentity,
   clearActiveSession,
   updateMemberReadingProgress,
   addMemberRecordingToAdmin,
@@ -179,6 +180,21 @@ export default function App() {
 
   // User session state
   const [user, setUser] = useState<User>(getSavedUser);
+
+  // 로그인 회원을 회원 명부와 맞춤 (아이디 로그인 시 임시 이메일 → 명부의 실제 이메일·이름)
+  useEffect(() => {
+    const fix = () => {
+      const next = reconcileSessionIdentity();
+      if (next) setUser(next);
+    };
+    fix();
+    const t = setInterval(fix, 10000);
+    window.addEventListener('focus', fix);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('focus', fix);
+    };
+  }, []);
 
   const [readingPlans, setReadingPlans] = useState<ReadingDayPlan[]>(INITIAL_READING_PLANS);
   const [recordings, setRecordings] = useState<UserRecording[]>(() => {

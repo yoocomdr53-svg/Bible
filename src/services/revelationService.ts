@@ -7,6 +7,7 @@
  */
 import { getUserScopeKey, getTodayDateString } from '../data/bibleData';
 import { sendPayloadToGoogleScript } from './googleSheetsSync';
+import { findRosterMemberFor } from './authService';
 
 export const REV_BOOK = '요한계시록';
 export const REV_SHEET = '계시록_낭독기록';
@@ -141,10 +142,13 @@ export function revSectionOf(chapter: number): RevSectionId {
 function sheetRow(chapter: number, d: string, when: Date) {
   const session = currentSession();
   const settings = getRevSettings();
-  const email = currentEmail();
+  const loginEmail = currentEmail();
+  // 회원 명부 기준으로 기록 (회원번호·이름·이메일이 명부와 같게)
+  const m = findRosterMemberFor(loginEmail);
+  const email = String(m?.email || loginEmail).toLowerCase().trim();
   return {
-    회원번호: memberIdForEmail(email),
-    성명: session?.name || '',
+    회원번호: m?.id || memberIdForEmail(email),
+    성명: m?.name || session?.name || '',
     이메일: email,
     // 실제로 낭독한 장의 구간으로 기록 (설정 구간과 달라도 정확하게)
     구간: REV_SECTIONS[revSectionOf(chapter)].label,
@@ -354,13 +358,16 @@ export async function fetchRevelationAdminRows(): Promise<{ success: boolean; ro
   }
   const byEmail = new Map<string, { name: string; memberId: string; entries: { d: string; ch: number; t: number; sec: string; goal: number }[] }>();
   res.data.rows.forEach((r: any) => {
-    const email = String(r['이메일'] || '').toLowerCase().trim();
+    const rawEmail = String(r['이메일'] || '').toLowerCase().trim();
+    // 예전 기록(아이디@superbible.kr 등)도 회원 명부의 회원에게 묶음
+    const rm = findRosterMemberFor(rawEmail);
+    const email = String(rm?.email || rawEmail).toLowerCase().trim();
     const ch = Number(r['장']);
     const d = String(r['낭독일자'] || '').slice(0, 10).replace(/\./g, '-');
     if (!email || !(ch >= 1 && ch <= 22) || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
-    const g = byEmail.get(email) || { name: r['성명'] || '', memberId: r['회원번호'] || '', entries: [] };
-    g.name = r['성명'] || g.name;
-    g.memberId = r['회원번호'] || g.memberId;
+    const g = byEmail.get(email) || { name: rm?.name || r['성명'] || '', memberId: rm?.id || r['회원번호'] || '', entries: [] };
+    g.name = rm?.name || r['성명'] || g.name;
+    g.memberId = rm?.id || r['회원번호'] || g.memberId;
     g.entries.push({ d, ch, t: parseDateStr(d).getTime(), sec: String(r['구간'] || ''), goal: Number(r['일목표']) || 1 });
     byEmail.set(email, g);
   });
@@ -456,15 +463,20 @@ export function summarizeRevByDate(entries: { d: string; ch: number }[]): RevDai
 
 /** 이 회원의 구글 시트 기록 (다른 기기에서 낭독한 것 포함) */
 export async function fetchMyRevSheetEntries(email?: string): Promise<{ d: string; ch: number }[] | null> {
-  const e = (email || currentEmail()).toLowerCase().trim();
-  if (!e) return null;
+  const login = (email || currentEmail()).toLowerCase().trim();
+  if (!login) return null;
+  const canon = String(findRosterMemberFor(login)?.email || login).toLowerCase().trim();
   const res = await sendPayloadToGoogleScript(
-    { action: 'dbList', table: REV_SHEET, where: { 이메일: e }, limit: 20000 },
+    { action: 'dbList', table: REV_SHEET, limit: 20000 },
     undefined,
     { enqueueOnFail: false }
   );
   if (!res.success || !Array.isArray(res.data?.rows)) return null;
   return res.data.rows
+    .filter((r: any) => {
+      const em = String(r['이메일'] || '').toLowerCase().trim();
+      return em === canon || em === login || String(findRosterMemberFor(em)?.email || '').toLowerCase() === canon;
+    })
     .map((r: any) => ({
       d: String(r['낭독일자'] || '').slice(0, 10).replace(/\./g, '-'),
       ch: Number(r['장']),
