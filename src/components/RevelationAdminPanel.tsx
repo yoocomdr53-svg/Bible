@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { MemberReadingProfile } from '../data/adminData';
 import { REV_SECTIONS, RevMemberRow, RevPeriod, fetchRevelationAdminRows } from '../services/revelationService';
+import { RevelationDailyList } from './RevelationDailyList';
 
 interface Props {
   members: MemberReadingProfile[];
@@ -147,8 +148,8 @@ export const RevelationAdminPanel: React.FC<Props> = ({ members }) => {
               <th className="px-2 py-2">오늘</th>
               <th className="px-2 py-2">이번 주</th>
               <th className="px-2 py-2">이번 달</th>
-              <th className="px-2 py-2 whitespace-nowrap">1–11장 횟수</th>
-              <th className="px-2 py-2 whitespace-nowrap">12–22장 횟수</th>
+              <th className="px-2 py-2 whitespace-nowrap">전체 낭독</th>
+              <th className="px-2 py-2 whitespace-nowrap">이번 회차</th>
               <th className="px-2 py-2">최근 낭독</th>
             </tr>
           </thead>
@@ -175,51 +176,18 @@ export const RevelationAdminPanel: React.FC<Props> = ({ members }) => {
                 <Cell {...r.week} />
                 <Cell {...r.month} />
                 <td className="px-2 py-2 text-center whitespace-nowrap">
-                  <span className="text-xs font-black text-indigo-700">{r.daily.totalA}회</span>
+                  <span className="text-xs font-black text-indigo-700">{r.daily.total}회</span>
                 </td>
                 <td className="px-2 py-2 text-center whitespace-nowrap">
-                  <span className="text-xs font-black text-fuchsia-700">{r.daily.totalB}회</span>
+                  <span className="text-[11px] font-bold text-fuchsia-700">{r.daily.current}/22장</span>
                 </td>
                 <td className="px-2 py-2 text-center text-[11px] text-slate-500 whitespace-nowrap">{r.lastDate || '-'}</td>
               </tr>
               {openEmail === r.email && (
                 <tr className="bg-slate-50/60">
                   <td colSpan={9} className="px-3 py-3">
-                    <div className="text-[11px] font-bold text-slate-500 mb-2">
-                      {r.name} · 날짜별 낭독 기록 ({r.daily.activeDays}일) — 하루에 구간 11장을 모두 읽으면 1회
-                    </div>
-                    <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white">
-                      <table className="w-full text-[12px]">
-                        <thead className="bg-slate-50 text-slate-500 sticky top-0">
-                          <tr>
-                            <th className="text-left px-2.5 py-1.5 font-bold">낭독 날짜</th>
-                            <th className="px-2 py-1.5 font-bold">1–11장</th>
-                            <th className="px-2 py-1.5 font-bold">12–22장</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {r.daily.days.map((d) => {
-                            const cell = (x: { chapters: number[]; rounds: number }) =>
-                              x.rounds > 0 ? (
-                                <span className="font-black text-emerald-700">{x.rounds}회</span>
-                              ) : x.chapters.length ? (
-                                <span className="text-slate-500" title={`${x.chapters.join(', ')}장`}>
-                                  {x.chapters.length}/11장
-                                </span>
-                              ) : (
-                                <span className="text-slate-300">-</span>
-                              );
-                            return (
-                              <tr key={d.date}>
-                                <td className="px-2.5 py-1.5 font-bold text-slate-700 whitespace-nowrap tabular-nums">{d.date.replace(/-/g, '.')}</td>
-                                <td className="px-2 py-1.5 text-center">{cell(d.A)}</td>
-                                <td className="px-2 py-1.5 text-center">{cell(d.B)}</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                    <div className="text-[12px] font-extrabold text-slate-700 mb-2">{r.name} · 계시록 낭독 기록</div>
+                    <RevelationDailyList summary={r.daily} compact pageSize={30} />
                   </td>
                 </tr>
               )}

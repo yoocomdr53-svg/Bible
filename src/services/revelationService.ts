@@ -387,49 +387,71 @@ export async function fetchRevelationAdminRows(): Promise<{ success: boolean; ro
   return { success: true, rows };
 }
 
-// ───────────── 날짜별 낭독 기록 (1–11장 · 12–22장 횟수) ─────────────
-export interface RevDaySection {
-  chapters: number[]; // 그날 읽은 서로 다른 장
-  rounds: number; // 그날 구간 11장을 모두 읽었으면 1 (하루 최대 1회)
-}
+// ───────────── 날짜별 낭독 기록 · 전체(1–22장) 낭독 횟수 ─────────────
 export interface RevDayRow {
   date: string; // YYYY-MM-DD
-  A: RevDaySection;
-  B: RevDaySection;
+  chapters: number[]; // 그날 낭독한 서로 다른 장
+  completed: number; // 그날 1–22장 전체 낭독을 마친 횟수 (보통 0 또는 1)
+  roundNo: number; // 그날 끝난 회차 번호 (예: 3회째), 없으면 0
+  progressAfter: number; // 그날까지 진행 중인 회차에서 읽은 장 수 (0–22)
 }
 export interface RevDailySummary {
-  days: RevDayRow[]; // 최근 날짜 순
-  totalA: number; // 1–11장 누적 낭독 횟수
-  totalB: number; // 12–22장 누적 낭독 횟수
+  days: RevDayRow[]; // 날짜 오름차순(오래된 날 → 최근)
+  total: number; // 1–22장 전체 낭독 횟수
+  current: number; // 지금 진행 중인 회차에서 읽은 장 수
+  currentChapters: number[]; // 지금 회차에서 읽은 장
   activeDays: number;
 }
 
-/** 낭독 기록(날짜·장)을 날짜별로 묶어 구간별 횟수 계산 */
+/** 장 번호 목록 → "1–11, 15장" 처럼 묶어서 표시 */
+export function formatChapterRanges(chs: number[]): string {
+  const a = Array.from(new Set(chs)).sort((x, y) => x - y);
+  const out: string[] = [];
+  for (let i = 0; i < a.length; i++) {
+    let j = i;
+    while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
+    out.push(j > i ? `${a[i]}–${a[j]}` : `${a[i]}`);
+    i = j;
+  }
+  return out.length ? `${out.join(', ')}장` : '';
+}
+
+/**
+ * 1–22장 전체 낭독 횟수: 날짜 순서대로 읽은 장을 모아 22장이 모두 채워지면 1회 (하루에 다 읽든 여러 날에 나눠 읽든)
+ * 같은 날 같은 장은 한 번만 셈
+ */
 export function summarizeRevByDate(entries: { d: string; ch: number }[]): RevDailySummary {
-  const byDate = new Map<string, { A: Set<number>; B: Set<number> }>();
+  const byDate = new Map<string, Set<number>>();
   entries.forEach((e) => {
     if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e.d) || !(e.ch >= 1 && e.ch <= 22)) return;
-    const g = byDate.get(e.d) || { A: new Set<number>(), B: new Set<number>() };
-    g[revSectionOf(e.ch)].add(e.ch);
-    byDate.set(e.d, g);
+    const set = byDate.get(e.d) || new Set<number>();
+    set.add(e.ch);
+    byDate.set(e.d, set);
   });
-  let totalA = 0;
-  let totalB = 0;
-  const days: RevDayRow[] = Array.from(byDate.entries())
-    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-    .map(([date, g]) => {
-      const mk = (set: Set<number>, id: RevSectionId): RevDaySection => {
-        const sec = REV_SECTIONS[id];
-        const full = set.size >= sec.end - sec.start + 1 ? 1 : 0;
-        return { chapters: Array.from(set).sort((a, b) => a - b), rounds: full };
-      };
-      const A = mk(g.A, 'A');
-      const B = mk(g.B, 'B');
-      totalA += A.rounds;
-      totalB += B.rounds;
-      return { date, A, B };
+  let total = 0;
+  let cycle = new Set<number>();
+  const days: RevDayRow[] = Array.from(byDate.keys())
+    .sort()
+    .map((date) => {
+      const chs = Array.from(byDate.get(date)!).sort((x, y) => x - y);
+      let completed = 0;
+      chs.forEach((ch) => {
+        cycle.add(ch);
+        if (cycle.size >= 22) {
+          total++;
+          completed++;
+          cycle = new Set<number>();
+        }
+      });
+      return { date, chapters: chs, completed, roundNo: completed ? total : 0, progressAfter: cycle.size };
     });
-  return { days, totalA, totalB, activeDays: days.length };
+  return {
+    days,
+    total,
+    current: cycle.size,
+    currentChapters: Array.from(cycle).sort((x, y) => x - y),
+    activeDays: days.length,
+  };
 }
 
 /** 이 회원의 구글 시트 기록 (다른 기기에서 낭독한 것 포함) */

@@ -1,5 +1,6 @@
 import { RevelationAdminPanel } from './RevelationAdminPanel';
 import { MemberProgressTable } from './MemberProgressTable';
+import { SheetViewerModal } from './SheetViewerModal';
 import { fetchAllDetailedProgress, nextChapterFromDone, PROGRESS_SYNCED_EVENT } from '../services/memberProgressService';
 import { sendPayloadToGoogleScript } from '../services/googleSheetsSync';
 import React, { useState, useEffect, useRef } from 'react';
@@ -1032,7 +1033,11 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
   };
 
   // Open real Google Spreadsheet in new tab
-  const handleOpenSheet = () => {
+  // 시트 보기: 앱 안에서 바로 보기 (구글 계정 권한과 무관)
+  const [sheetViewerOpen, setSheetViewerOpen] = useState(false);
+  const handleOpenSheet = () => setSheetViewerOpen(true);
+
+  const handleOpenSheetInGoogle = () => {
     const url = sheetConfig.sheetUrl;
     if (
       url &&
@@ -1208,10 +1213,10 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
             type="button"
             onClick={handleOpenSheet}
             className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-emerald-700 hover:bg-emerald-600 active:scale-95 text-white text-xs font-black rounded-xl flex items-center gap-1.5 shadow-sm transition cursor-pointer whitespace-nowrap"
-            title="yoocomdr57 구글 스프레드시트 바로 열기 (새 탭)"
+            title="구글 시트 내용을 앱 안에서 바로 보기"
           >
             <span>📊</span>
-            <span>시트 보기 ↗</span>
+            <span>시트 보기</span>
           </button>
           <button
             type="button"
@@ -2555,10 +2560,10 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
                     type="button"
                     onClick={handleOpenSheet}
                     className="flex-1 sm:flex-none px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black text-sm shadow-md transition cursor-pointer flex items-center justify-center gap-2"
-                    title="새 창에서 구글 스프레드시트 열기"
+                    title="구글 시트 내용을 앱 안에서 바로 보기"
                   >
                     <span>📊</span>
-                    <span>시트 보기 ↗</span>
+                    <span>시트 보기</span>
                   </button>
 
                   <button
@@ -4173,6 +4178,8 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
           <span>{toastMessage}</span>
         </div>
       )}
+      {/* 앱 안에서 보는 구글 시트 */}
+      <SheetViewerModal open={sheetViewerOpen} onClose={() => setSheetViewerOpen(false)} sheetUrl={sheetConfig.sheetUrl} />
     </div>
   );
 };
