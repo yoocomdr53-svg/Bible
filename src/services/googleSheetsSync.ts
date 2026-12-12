@@ -1,3 +1,4 @@
+import { isGuestSessionStored } from './guestService';
 import { MemberReadingProfile, MemberRecordingItem, ReadingCampaign } from '../data/adminData';
 import { getDeletedRecords, DELETED_RECORDS_KEY } from './authService';
 import APPS_SCRIPT_SOURCE from '../../SuperBible_AppsScript_Code.gs?raw';
@@ -248,6 +249,11 @@ export async function sendPayloadToGoogleScript(
   customUrl?: string,
   options: { enqueueOnFail?: boolean } = {}
 ): Promise<SheetResult> {
+  // 손님(체험) 사용자의 기록은 이 기기에만 저장 — 구글 시트에 쓰지 않음 (읽기만 허용)
+  const READ_ONLY_ACTIONS = ['dbList', 'pull', 'ping', 'getConfig', 'listMembers'];
+  if (isGuestSessionStored() && !READ_ONLY_ACTIONS.includes(payload.action)) {
+    return { success: true, message: '손님 체험 중에는 이 기기에만 저장됩니다.' } as SheetResult;
+  }
   const enqueueOnFail = options.enqueueOnFail !== false;
   const config = getGoogleSheetConfig();
   const scriptUrl = customUrl || config.scriptUrl;

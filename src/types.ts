@@ -4,7 +4,7 @@ export interface User {
   email: string;
   phone?: string;
   avatarText: string;
-  role: 'faculty' | 'student' | 'admin' | 'saint';
+  role: 'faculty' | 'student' | 'admin' | 'saint' | 'guest';
   schoolName: string;
   department: string;
   provider: 'google' | 'standard' | 'sheets';

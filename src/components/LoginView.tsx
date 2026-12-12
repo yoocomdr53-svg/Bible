@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getGuestTrialInfo } from '../services/guestService';
 import {
   Mail,
   Lock,
@@ -33,12 +34,14 @@ interface LoginViewProps {
   openModal: (modal: ActiveModal) => void;
   onOpenSettings?: (adminUser: User) => void;
   onOpenInstall?: () => void;
+  onGuestBrowse?: () => void;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLoginSuccess,
   openModal,
   onOpenSettings,
+  onGuestBrowse,
   onOpenInstall,
 }) => {
   // Tab mode: 'login' | 'register'
@@ -478,30 +481,27 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 )}
               </button>
 
-              {/* Direct 1-Click Access to Bible Dashboard */}
-              <button
-                type="button"
-                onClick={() => {
-                  const defaultUser: User = {
-                    id: 'user-yoocomdr57',
-                    name: '로고스 관리자',
-                    email: 'yoocomdr57@gmail.com',
-                    avatarText: '관리',
-                    role: 'admin',
-                    provider: 'standard',
-                    schoolName: '로고스 수퍼바이블 공동체',
-                    department: '경영팀',
-                    consecutiveDays: 1,
-                    ntProgress: 0,
-                    todayVersesRead: 0,
-                    recordingsCount: 0,
-                  };
-                  onLoginSuccess(defaultUser);
-                }}
-                className="w-full h-10 mt-2 bg-blue-50 hover:bg-blue-100/80 text-[#1b64b9] font-bold text-[13px] rounded-xl border border-blue-200 transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-              >
-                <span>📖 말씀 홈 바로가기 (로그인 없이 둘러보기)</span>
-              </button>
+              {/* 손님으로 둘러보기 (로그인 없이 10일 체험) */}
+              {(() => {
+                const trial = getGuestTrialInfo();
+                if (trial.expired) {
+                  return (
+                    <div className="w-full mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-center">
+                      <p className="text-[12px] font-black text-amber-900">손님 체험 기간(10일)이 끝났습니다</p>
+                      <p className="text-[11px] text-amber-800 mt-0.5">계속 쓰시려면 위에서 로그인하거나 간편 회원가입을 해 주세요.</p>
+                    </div>
+                  );
+                }
+                return (
+                  <button
+                    type="button"
+                    onClick={() => onGuestBrowse?.()}
+                    className="w-full h-10 mt-2 bg-blue-50 hover:bg-blue-100/80 text-[#1b64b9] font-bold text-[13px] rounded-xl border border-blue-200 transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+                  >
+                    <span>📖 손님으로 둘러보기 {trial.started ? `(체험 ${trial.daysLeft}일 남음)` : '(10일 무료 체험)'}</span>
+                  </button>
+                );
+              })()}
             </div>
           </form>
         ) : (

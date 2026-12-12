@@ -111,7 +111,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onLogout, onOp
             <div className="flex items-center gap-1.5">
               <h3 className="text-sm font-bold text-slate-900">{user.name}</h3>
               <span className="text-[10px] px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 font-bold border border-blue-200">
-                {user.provider === 'google' ? 'Google Workspace' : '일반 교직원'}
+                {user.role === 'guest' ? '체험 손님' : user.provider === 'google' ? 'Google Workspace' : '일반 교직원'}
               </span>
             </div>
             <p className="text-xs text-slate-500 truncate">{user.email}</p>
@@ -137,7 +137,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ user, onLogout, onOp
             </button>
           ) : (
             <span className="font-bold text-slate-700">
-              {user.role === 'admin' ? '👑 관리자' : '👤 일반회원'}
+              {user.role === 'admin' ? '👑 관리자' : user.role === 'guest' ? '👋 손님 (10일 체험)' : '👤 일반회원'}
             </span>
           )}
         </div>

@@ -25,7 +25,10 @@ import {
   getUserRecordings,
   saveUserRecordings,
   deleteUserRecordingFromStore,
+  isAutoAdminSession,
 } from './services/authService';
+import { GUEST_USER, isGuestUser, startGuestTrial, getGuestTrialInfo } from './services/guestService';
+import { GuestTrialBanner } from './components/GuestTrialBanner';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -99,14 +102,17 @@ const DEFAULT_CONNECTED_ADMIN_USER: User = {
 };
 
 function getSavedUser(): User {
-  const sessionUser = getActiveSession();
+  // 예전 버전이 로그인 없이 자동으로 만든 관리자 세션은 손님으로 바꿈 (관리자는 한 번 다시 로그인)
+  const sessionUser = isAutoAdminSession() ? null : getActiveSession();
   if (sessionUser && sessionUser.id) {
     return sessionUser;
   }
-  // Auto-persist default admin user so all features work out of the box
-  saveActiveSession(DEFAULT_CONNECTED_ADMIN_USER);
-  return DEFAULT_CONNECTED_ADMIN_USER;
+  // 로그인하지 않은 사람은 손님으로 둘러보기 (10일 체험)
+  startGuestTrial();
+  saveActiveSession(GUEST_USER);
+  return GUEST_USER;
 }
+void DEFAULT_CONNECTED_ADMIN_USER;
 
 function getSavedView(): 'login' | 'dashboard' {
   // Always default directly to dashboard for immediate, frictionless Bible reading & devotion!
@@ -115,6 +121,9 @@ function getSavedView(): 'login' | 'dashboard' {
   if (loggedOutFlag === 'true') {
     return 'login';
   }
+  // 손님 체험 10일이 끝나면 로그인 화면으로
+  const u = getSavedUser();
+  if (isGuestUser(u) && getGuestTrialInfo().expired) return 'login';
   return 'dashboard';
 }
 
@@ -240,6 +249,32 @@ export default function App() {
     setDashboardInitialTab('home');
     setCurrentView('dashboard');
   };
+
+  // 로그인 없이 손님으로 둘러보기 (10일 체험)
+  const handleGuestBrowse = () => {
+    const info = getGuestTrialInfo();
+    if (info.expired) return;
+    startGuestTrial();
+    try { sessionStorage.removeItem('superbible_logged_out'); } catch {}
+    setUser(GUEST_USER);
+    saveActiveSession(GUEST_USER);
+    setRecordings(getUserRecordings(GUEST_USER.email));
+    setDashboardInitialTab('home');
+    setCurrentView('dashboard');
+  };
+
+  // 손님 체험이 쓰는 도중 끝나면 로그인 화면으로
+  useEffect(() => {
+    const check = () => {
+      if (isGuestUser(user) && getGuestTrialInfo().expired) {
+        clearActiveSession();
+        setCurrentView('login');
+      }
+    };
+    check();
+    const t = setInterval(check, 60000);
+    return () => clearInterval(t);
+  }, [user]);
 
   // Open settings with admin authentication
   const handleOpenSettingsAsAdmin = (adminUser: User) => {
@@ -369,17 +404,21 @@ export default function App() {
         {currentView === 'login' ? (
           <LoginView
             onLoginSuccess={handleLoginSuccess}
+            onGuestBrowse={handleGuestBrowse}
             openModal={handleOpenModal}
             onOpenSettings={handleOpenSettingsAsAdmin}
             onOpenInstall={() => setShowInstallModal(true)}
           />
         ) : (
           <ErrorBoundary>
+            <div className="w-full h-full flex flex-col">
+            {isGuestUser(user) && <GuestTrialBanner onLogin={handleLogout} />}
+            <div className="flex-1 min-h-0">
             <BibleDashboard
               user={user}
               initialTab={dashboardInitialTab}
               onLogout={handleLogout}
-              onToggleRole={handleToggleRole}
+              onToggleRole={user.role === 'admin' ? handleToggleRole : undefined}
               openModal={handleOpenModal}
               onOpenVerseCard={handleOpenVerseCard}
               onOpenRecorder={handleOpenRecorder}
@@ -389,6 +428,8 @@ export default function App() {
               onDeleteRecording={handleDeleteRecording}
               onOpenInstall={() => setShowInstallModal(true)}
             />
+            </div>
+            </div>
           </ErrorBoundary>
         )}
       </div>

@@ -947,6 +947,8 @@ export function updateMemberReadingProgress(
   chapterNumber: number,
   deltaChapters: number = 1
 ): void {
+  // 손님은 회원 명부·진도표에 올리지 않음 (이 기기에만 진도 저장)
+  if (String(userEmail || '').toLowerCase() === 'guest@superbible.kr') return;
   try {
     const members = getOrSyncAdminMembers();
     const searchEmail = (userEmail || '').toLowerCase().trim();
@@ -1448,10 +1450,19 @@ export function loginUser(
 // Active session persistence
 export function saveActiveSession(user: User, loginId?: string): void {
   try {
+    const isGuest = user?.id === 'guest' || user?.role === 'guest';
+    // 같은 회원의 기존 세션을 다시 저장할 때는 '실제 로그인' 표시를 그대로 이어받음
+    let authed = !isGuest;
+    try {
+      const prev = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      if (authed && prev?.user?.id === user?.id && prev?.authed !== true) authed = false;
+    } catch {}
     const sessionData = {
       isLoggedIn: true,
       user,
       loginId: loginId || user.email,
+      // 실제 로그인으로 만든 세션인지 (손님·자동 세션과 구분)
+      authed,
       savedAt: new Date().toISOString(),
     };
     localStorage.setItem(SESSION_KEY, JSON.stringify(sessionData));
@@ -1595,6 +1606,7 @@ function migrateScopedKeys(oldEmail: string, newEmail: string): void {
 export function reconcileSessionIdentity(): User | null {
   const info = getActiveSessionInfo();
   if (!info?.user?.email) return null;
+  if (info.user.id === 'guest' || info.user.role === 'guest') return null;
   const u = info.user;
   const m = findRosterMemberFor(u.email);
   if (!m || !m.email) return null;
@@ -1627,4 +1639,16 @@ export function reconcileSessionIdentity(): User | null {
     if (changed) localStorage.setItem(REGISTRY_KEY, JSON.stringify(accounts));
   } catch {}
   return next;
+}
+
+/** 예전 버전이 로그인 없이 자동으로 만든 관리자 세션인지 (실제 로그인 표시가 없는 기본 관리자) */
+export function isAutoAdminSession(): boolean {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return false;
+    const d = JSON.parse(raw);
+    return !!d?.user && d.user.id === 'user-yoocomdr57' && d.authed !== true;
+  } catch {
+    return false;
+  }
 }
