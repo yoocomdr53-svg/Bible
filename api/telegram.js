@@ -140,6 +140,19 @@ export default async function handler(req, res) {
       });
     }
 
+    if (action === 'chatinfo') {
+      const id = String(q.id || '').trim();
+      if (!/^-?\d+$/.test(id)) return res.status(400).json({ ok: false, message: '방 아이디 숫자를 넣어 주세요.' });
+      const r = await tg('getChat', { chat_id: id });
+      if (!r.ok) return res.status(200).json({ ok: false, message: r.description || '방을 찾지 못했습니다.' });
+      const m = await tg('getChatMember', { chat_id: id, user_id: Number(token().split(':')[0]) });
+      return res.status(200).json({
+        ok: true,
+        chat: { id: String(r.result.id), title: r.result.title || '', type: r.result.type },
+        botStatus: m.ok ? m.result.status : 'unknown',
+      });
+    }
+
     if (action === 'chats') {
       const r = await listChats();
       return res.status(200).json({ configured: true, ...r });
