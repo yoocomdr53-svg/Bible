@@ -165,6 +165,16 @@ export default async function handler(req, res) {
         botStatus: m.ok ? m.result.status : 'unknown',
         isForum: !!r.result.is_forum,
         topics: DEFAULT_TOPICS,
+        topicCheck: q.checkTopics
+          ? Object.fromEntries(
+              await Promise.all(
+                [...new Set(Object.values(DEFAULT_TOPICS))].map(async (t) => {
+                  const c = await tg('sendChatAction', { chat_id: id, message_thread_id: t, action: 'upload_voice' });
+                  return [String(t), c.ok ? 'ok' : c.description];
+                })
+              )
+            )
+          : undefined,
       });
     }
 
