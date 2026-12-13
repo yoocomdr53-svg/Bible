@@ -103,6 +103,32 @@ export const TelegramSetupPanel: React.FC = () => {
           </div>
         ))}
       </div>
+      <details className="bg-white/70 rounded-lg border border-sky-200 px-2 py-1">
+        <summary className="cursor-pointer font-bold text-sky-900">채팅방 아이디로 직접 입력</summary>
+        <p className="text-slate-500 my-1">예: -1001234567890 (봇이 그 방에 들어가 있어야 올릴 수 있습니다)</p>
+        <div className="space-y-1">
+          {OFFICIAL_DEPARTMENTS.map((d) => (
+            <div key={d} className="flex items-center gap-2">
+              <span className="w-16 font-bold text-slate-700 shrink-0">{d}</span>
+              <input
+                value={mapping[d]?.id || ''}
+                onChange={(e) => {
+                  const id = e.target.value.trim();
+                  setMapping((m) => {
+                    const n = { ...m };
+                    if (id) n[d] = { id, title: chats.find((c) => c.id === id)?.title || `${d} (${id})` };
+                    else delete n[d];
+                    return n;
+                  });
+                }}
+                placeholder="-100..."
+                inputMode="numeric"
+                className="flex-1 min-w-0 px-1.5 py-1 bg-white border border-slate-300 rounded-lg font-mono text-[11px]"
+              />
+            </div>
+          ))}
+        </div>
+      </details>
       <button
         type="button"
         onClick={save}
