@@ -23,7 +23,12 @@ const SETTINGS_KEY = '텔레그램_설정';
 const DEFAULT_CHAT = { id: process.env.TELEGRAM_DEFAULT_CHAT_ID || '-1003029572807', title: '과제제출방' };
 // 과제제출방 안의 소속별 주제(Topic) 번호 — 소속을 누르면 이 주제로 올라감
 const DEFAULT_TOPICS = {
-  // '경영팀': 12,
+  경영팀: 9,
+  지벳팀: 6,
+  학생팀: 4,
+  중고등부: 4, // 학생팀 주제
+  초등부: 4, // 학생팀 주제
+  // 다이나믹팀: 주제 번호를 알려 주면 추가 (없으면 General)
 };
 
 let currentScriptUrl = '';
