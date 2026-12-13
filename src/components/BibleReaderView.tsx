@@ -869,6 +869,11 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
     }
   }, [selectedBook, selectedChapter, selectedVerse, isRecordingMode]);
 
+  // 녹음 화면에서 장이 바뀌면 맨 위로
+  useEffect(() => {
+    if (isRecordingMode && contentRef.current) contentRef.current.scrollTo({ top: 0 });
+  }, [isRecordingMode, selectedChapter, selectedBook]);
+
   // Scroll to active recording verse in recording mode
   useEffect(() => {
     if (isRecordingMode && activeRecordVerse) {
@@ -1312,9 +1317,15 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
   const handleSelectLocation = (book: string, chapter: number, verse: number) => {
     setSelectedBook(book);
     setSelectedChapter(chapter);
-    // 드롭다운으로 장을 고르면 낭독 범위를 그 장부터 다시 시작
-    setRecordStartChapter(chapter);
-    setRecordEndChapter(chapter);
+    // 녹음이 이어지고 있는 중(같은 책)이면 범위를 늘리고, 아니면 그 장부터 다시 시작
+    const sessionActive = isRecordingMode && audioChunksRef.current.length > 0 && book === selectedBook;
+    if (sessionActive) {
+      setRecordStartChapter((prev) => Math.min(prev, chapter));
+      setRecordEndChapter((prev) => Math.max(prev, chapter));
+    } else {
+      setRecordStartChapter(chapter);
+      setRecordEndChapter(chapter);
+    }
     setSelectedVerse(verse);
     setActiveRecordVerse(verse);
     setCurrentTime(0);
@@ -1426,6 +1437,9 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
       // Fresh recording session: clear previous chunks and start clean
       audioChunksRef.current = [];
       recordedBlobRef.current = null;
+      // 새 녹음은 지금 보고 있는 장부터 범위 시작 (이후 다음 장으로 넘기면 범위가 늘어남: 1~5장)
+      setRecordStartChapter(selectedChapter);
+      setRecordEndChapter(selectedChapter);
 
       try {
         // High fidelity microphone constraints (standard hardware native sample rate, clean AEC, NS, AGC)
@@ -1823,17 +1837,17 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setActiveRecordVerse((prev) => Math.max(1, prev - 1))}
+              onClick={handlePrevChapter}
               className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
-              title="이전 절 선택"
+              title="이전 장 (녹음은 끊기지 않고 이어짐)"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               type="button"
-              onClick={() => setActiveRecordVerse((prev) => Math.min(verses.length, prev + 1))}
+              onClick={handleNextChapter}
               className="w-7 h-7 flex items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
-              title="다음 절 선택"
+              title="다음 장 (녹음은 끊기지 않고 이어짐)"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -1914,6 +1928,17 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
                 </div>
               );
             })}
+            {selectedChapter < (BIBLE_BOOKS.find((b) => b.name === selectedBook)?.chaptersCount || 50) && (
+              <button
+                type="button"
+                onClick={handleNextChapter}
+                className="w-full mt-2 mb-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-black text-[14px] flex items-center justify-center gap-1.5 cursor-pointer hover:bg-emerald-100"
+              >
+                {selectedChapter + 1}장 이어서 읽기
+                <ChevronRight className="w-4 h-4" />
+                <span className="text-[11px] font-bold text-emerald-600">(녹음은 계속 이어집니다)</span>
+              </button>
+            )}
           </div>
         </div>
 
