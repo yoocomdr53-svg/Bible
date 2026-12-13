@@ -40,9 +40,10 @@ import {
   updateMemberReadingProgress,
   getActiveSession,
   addMemberRecordingToAdmin,
+  getUserRecordings,
 } from '../services/authService';
 import { convertBlobToMp3 } from '../utils/audioToMp3';
-import { saveAudioToStorage } from '../utils/audioStorage';
+import { saveAudioToStorage, getAudioFromStorage } from '../utils/audioStorage';
 import {
   loadBibleChapterVerses,
   getAllAvailableTranslations,
@@ -596,7 +597,7 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
   const [activeRecordVerse, setActiveRecordVerse] = useState<number>(initialVerse || 1);
   const [isRecordingNow, setIsRecordingNow] = useState(false);
   const [recordDurationSec, setRecordDurationSec] = useState(0);
-  const [isContinuousRecording, setIsContinuousRecording] = useState(true);
+  // (연속 녹음 토글 없음: 항상 전체 녹음)
   const [recordedVerses, setRecordedVerses] = useState<number[]>([]);
   const [showShareModal, setShowShareModal] = useState(false);
   const [activeShareData, setActiveShareData] = useState<AudioShareData | null>(null);
@@ -1320,6 +1321,82 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
     stopPlayback();
   };
 
+  // ===== 녹음한 목소리 전체 재생 (성우 TTS가 아니라 내가 녹음한 음성) =====
+  const [isPlayingRecorded, setIsPlayingRecorded] = useState(false);
+  const recordedAudioElRef = useRef<HTMLAudioElement | null>(null);
+  const recordedAudioUrlRef = useRef<string | null>(null);
+
+  const hasRecordedAudio = () => audioChunksRef.current.length > 0 || !!recordedBlobRef.current;
+
+  const stopRecordedPlayback = () => {
+    if (recordedAudioElRef.current) {
+      recordedAudioElRef.current.pause();
+      recordedAudioElRef.current = null;
+    }
+    if (recordedAudioUrlRef.current) {
+      URL.revokeObjectURL(recordedAudioUrlRef.current);
+      recordedAudioUrlRef.current = null;
+    }
+    setIsPlayingRecorded(false);
+  };
+
+  // 지금 녹음 중인(또는 방금 녹음한) 음성, 없으면 이 장을 녹음해 둔 최근 파일
+  const findRecordedBlob = async (): Promise<Blob | null> => {
+    if (audioChunksRef.current.length > 0) {
+      return new Blob(audioChunksRef.current, { type: mediaRecorderRef.current?.mimeType || 'audio/webm' });
+    }
+    if (recordedBlobRef.current) return recordedBlobRef.current;
+    try {
+      const lists: any[] = [];
+      const email = getActiveSession()?.email;
+      if (email) lists.push(...getUserRecordings(email));
+      const raw = localStorage.getItem('superbible_user_recordings_v2');
+      if (raw) lists.push(...JSON.parse(raw));
+      const covers = (ref: string) => {
+        const m = String(ref || '').match(/^(.+?)\s+(\d+)(?:~(\d+))?장/);
+        if (!m || m[1].trim() !== selectedBook) return false;
+        const a = Number(m[2]);
+        const b = Number(m[3] || m[2]);
+        return selectedChapter >= a && selectedChapter <= b;
+      };
+      const sorted = lists
+        .filter((r) => r && r.id && covers(r.verseRef || r.title))
+        .sort((x, y) => String(y.id).localeCompare(String(x.id)));
+      for (const r of sorted) {
+        const b = await getAudioFromStorage(r.id);
+        if (b && b.size > 0) return b;
+      }
+    } catch (e) {}
+    return null;
+  };
+
+  const toggleRecordedPlayback = async () => {
+    if (isPlayingRecorded) {
+      stopRecordedPlayback();
+      return;
+    }
+    if (isRecordingNow) {
+      // 녹음 중이면 먼저 잠시 멈추고 들어 봄
+      await handleToggleRecord();
+    }
+    stopPlayback();
+    const blob = await findRecordedBlob();
+    if (!blob) {
+      alert('아직 녹음한 목소리가 없습니다. 빨간 마이크 버튼을 눌러 먼저 녹음해 주세요.');
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    recordedAudioUrlRef.current = url;
+    const audio = new Audio(url);
+    recordedAudioElRef.current = audio;
+    audio.onended = () => stopRecordedPlayback();
+    audio.onerror = () => stopRecordedPlayback();
+    setIsPlayingRecorded(true);
+    audio.play().catch(() => stopRecordedPlayback());
+  };
+
+  useEffect(() => () => stopRecordedPlayback(), []);
+
   // Recording controls
   const handleToggleRecord = async () => {
     if (isRecordingNow) {
@@ -1334,22 +1411,9 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
           }
         }
       }
-      if (!recordedVerses.includes(activeRecordVerse)) {
-        setRecordedVerses((prev) => [...prev, activeRecordVerse]);
-      }
-      // 녹음한 성경 절이 성경관리 및 통독 데이터에 자동 등록 (이중 등록 불필요)
-      try {
-        toggleVerseCompleted(selectedBook, selectedChapter, activeRecordVerse);
-        setCompletedVerses(getCompletedVerses());
-        setCompletedChapters(getCompletedChapters());
-        window.dispatchEvent(new CustomEvent('superbible_verse_read_changed'));
-      } catch (e) {}
-
-      // If continuous recording, advance to next verse
-      if (isContinuousRecording && activeRecordVerse < verses.length) {
-        setActiveRecordVerse((prev) => prev + 1);
-      }
+      // 전체 녹음: 절 단위로 나누지 않고 한 번에 이어서 녹음 (완료 시 장 전체가 완독 처리됨)
     } else {
+      stopRecordedPlayback();
       // Start or Resume recording
       if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'paused') {
         try {
@@ -1782,13 +1846,20 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
               const minCh = Math.min(recordStartChapter, recordEndChapter);
               const maxCh = Math.max(recordStartChapter, recordEndChapter);
               const chapterRangeText = getFormattedPassage(selectedBook, minCh, maxCh);
-              setActiveShareData({
-                title: `${chapterRangeText} 낭독 녹음`,
-                verseRef: chapterRangeText,
-                duration: `${recordDurationSec > 0 ? formatHMS(recordDurationSec) : (recordedVerses.length * 15 || 45) + '초'}`,
-                book: selectedBook,
-                chapter: maxCh,
-              });
+              const openShare = async () => {
+                if (isRecordingNow) await handleToggleRecord();
+                stopRecordedPlayback();
+                const blob = await findRecordedBlob();
+                setActiveShareData({
+                  title: `${chapterRangeText} 낭독 녹음`,
+                  verseRef: chapterRangeText,
+                  duration: `${recordDurationSec > 0 ? formatHMS(recordDurationSec) : (recordedVerses.length * 15 || 45) + '초'}`,
+                  book: selectedBook,
+                  chapter: maxCh,
+                  audioBlob: blob,
+                });
+              };
+              openShare();
             }}
             className="flex items-center gap-1 px-3 py-1 rounded-full border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition shadow-2xs cursor-pointer"
           >
@@ -1796,21 +1867,11 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
             <span className="text-[13px]">➦</span>
           </button>
 
-          {/* Right: 연속 녹음 ON/OFF */}
-          <button
-            type="button"
-            onClick={() => setIsContinuousRecording(!isContinuousRecording)}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-full border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold text-[11px] transition shadow-2xs cursor-pointer"
-          >
-            <span>연속 녹음</span>
-            <span
-              className={`text-[9px] font-extrabold px-1.5 py-0.2 rounded-full text-white ${
-                isContinuousRecording ? 'bg-[#dc2626]' : 'bg-slate-400'
-              }`}
-            >
-              {isContinuousRecording ? 'ON' : 'OFF'}
-            </span>
-          </button>
+          {/* Right: 전체 녹음 (절 단위가 아닌 전체 이어서 녹음) */}
+          <span className="flex items-center gap-1 px-2.5 py-1 rounded-full border border-red-200 bg-red-50 text-red-700 font-bold text-[11px]">
+            <Mic className="w-3 h-3" />
+            <span>전체 녹음</span>
+          </span>
         </div>
 
         {/* 4. Verse List Body with Selection Radio Circles */}
@@ -1828,39 +1889,12 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
         >
           <div className="max-w-2xl mx-auto space-y-3.5">
             {verses.map((v) => {
-              const isSelected = activeRecordVerse === v.verse;
-              const isRecorded = recordedVerses.includes(v.verse);
-
               return (
                 <div
                   id={`record-verse-row-${v.verse}`}
                   key={v.verse}
-                  onClick={() => setActiveRecordVerse(v.verse)}
-                  className={`flex items-start gap-3 py-2 px-3 rounded-xl transition cursor-pointer ${
-                    isSelected
-                      ? 'bg-emerald-50/70 border border-emerald-300 shadow-xs'
-                      : 'hover:bg-slate-50'
-                  }`}
+                  className="flex items-start gap-3 py-2 px-3 rounded-xl"
                 >
-                  {/* Selection Radio Circle */}
-                  <div className="pt-1 flex-shrink-0">
-                    <div
-                      className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all ${
-                        isSelected
-                          ? 'border-[#496557] bg-[#496557]'
-                          : isRecorded
-                          ? 'border-emerald-500 bg-emerald-500'
-                          : 'border-slate-300 bg-slate-100'
-                      }`}
-                    >
-                      {isSelected ? (
-                        <div className="w-1.5 h-1.5 rounded-full bg-white" />
-                      ) : isRecorded ? (
-                        <Check className="w-3 h-3 text-white stroke-[3]" />
-                      ) : null}
-                    </div>
-                  </div>
-
                   {/* Verse Number */}
                   <span className="text-[15px] sm:text-base font-black text-slate-900 select-none min-w-[16px] pt-0.5">
                     {v.verse}
@@ -1942,8 +1976,12 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
               }`}
             >
               {isRecordingNow
-                ? `🔴 ${activeRecordVerse}절 낭독 녹음 중입니다... (터치 시 정지)`
-                : `녹음 버튼을 누르시면 ${activeRecordVerse}절이 녹음됩니다`}
+                ? '🔴 전체 낭독 녹음 중입니다... (마이크를 누르면 잠시 멈춤)'
+                : isPlayingRecorded
+                ? '🔊 녹음한 목소리를 재생하고 있습니다'
+                : hasRecordedAudio()
+                ? '녹음 버튼을 누르면 이어서 녹음됩니다 · 다 읽었으면 [완료]'
+                : '녹음 버튼을 누르시면 전체 녹음이 시작됩니다'}
             </div>
           </div>
 
@@ -1953,11 +1991,11 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
             <div className="flex flex-col items-center">
               <button
                 type="button"
-                onClick={togglePlay}
+                onClick={toggleRecordedPlayback}
                 className="w-12 h-12 rounded-full border-2 border-slate-600 bg-white hover:bg-slate-50 active:scale-95 flex items-center justify-center text-slate-800 shadow-sm transition cursor-pointer"
                 title="전체 재생"
               >
-                {isPlaying ? <Pause className="w-5 h-5 fill-slate-800" /> : <Play className="w-5 h-5 fill-slate-800 ml-0.5" />}
+                {isPlayingRecorded ? <Pause className="w-5 h-5 fill-slate-800" /> : <Play className="w-5 h-5 fill-slate-800 ml-0.5" />}
               </button>
               <span className="text-[11px] font-bold text-slate-800 mt-1">전체 재생</span>
             </div>

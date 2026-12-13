@@ -1,4 +1,5 @@
 import { RevelationAdminPanel } from './RevelationAdminPanel';
+import { TelegramSetupPanel } from './TelegramSetupPanel';
 import { MemberProgressTable } from './MemberProgressTable';
 import { fetchAllDetailedProgress, nextChapterFromDone, PROGRESS_SYNCED_EVENT } from '../services/memberProgressService';
 import { sendPayloadToGoogleScript } from '../services/googleSheetsSync';
@@ -98,6 +99,7 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
   onBack,
   onNavigateToBible,
 }) => {
+  const [showTelegramSetup, setShowTelegramSetup] = useState(false);
   // Navigation Sub-tabs: 'overview' | 'roster' | 'members' | 'recordings' | 'campaigns' | 'reports' | 'sheets' | 'blacklist'
   const [adminTab, setAdminTab] = useState<'overview' | 'roster' | 'members' | 'revelation' | 'recordings' | 'campaigns' | 'reports' | 'sheets' | 'blacklist'>('overview');
 
@@ -1177,6 +1179,23 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
 
   return (
     <div className="flex-1 flex flex-col h-full bg-[#f8fafc] relative overflow-hidden select-none text-slate-800">
+      {showTelegramSetup && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowTelegramSetup(false);
+          }}
+        >
+          <div className="w-full max-w-[380px] bg-white rounded-3xl p-4 shadow-2xl space-y-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-black text-slate-900">✈️ 소속별 텔레그램 과제방 연결</h3>
+              <button type="button" onClick={() => setShowTelegramSetup(false)} className="px-2 text-slate-500 cursor-pointer">✕</button>
+            </div>
+            <p className="text-[11px] text-slate-500">회원이 녹음 공유에서 소속을 누르면 여기서 연결한 방으로 녹음 파일이 자동으로 올라갑니다.</p>
+            <TelegramSetupPanel />
+          </div>
+        </div>
+      )}
       {/* 1. Header Bar: Clean, Spacious, Single-Row Horizontal Alignment */}
       <header className="bg-[#0f172a] text-white px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between shadow-md z-30 flex-shrink-0">
         <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
@@ -1204,6 +1223,15 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
         </div>
 
         <div className="flex items-center gap-2 flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowTelegramSetup(true)}
+            className="px-3 py-1.5 sm:px-3.5 sm:py-2 bg-sky-500 hover:bg-sky-400 active:scale-95 text-white text-xs font-black rounded-xl flex items-center gap-1.5 shadow-sm transition cursor-pointer whitespace-nowrap"
+            title="소속별 텔레그램 과제제출방 연결"
+          >
+            <span>✈️</span>
+            <span>텔레그램 방 연결</span>
+          </button>
           <button
             type="button"
             onClick={() => setShowAppsScriptModal(true)}

@@ -23,6 +23,8 @@ import { getActiveSessionInfo } from '../services/authService';
 import { convertBlobToMp3 } from '../utils/audioToMp3';
 import { APP_NAME, APP_VERSION } from '../version';
 import { OFFICIAL_DEPARTMENTS } from '../data/adminData';
+import { sendRecordingToTelegram } from '../services/telegramService';
+import { TelegramSetupPanel } from './TelegramSetupPanel';
 
 export interface AudioShareData {
   title: string;
@@ -194,6 +196,50 @@ export const AudioShareModal: React.FC<AudioShareModalProps> = ({
       setSyncStatus('error');
       setSyncMsg(res.message);
     }
+  };
+
+  // ★ 소속을 누르면 그 소속 텔레그램 방에 녹음 파일을 바로 올림 (방에서 바로 재생 가능)
+  const [tgState, setTgState] = useState<Record<string, { status: 'sending' | 'done' | 'error'; msg: string }>>({});
+  const isAdminUser = sessionInfo?.user?.role === 'admin';
+  const isGuest = sessionInfo?.user?.role === 'guest' || sessionInfo?.user?.id === 'guest';
+
+  useEffect(() => {
+    if (isOpen) setTgState({});
+  }, [isOpen, data]);
+
+  const uploadToTeamRoom = async (team: string) => {
+    setSelectedTeam(team);
+    if (isGuest) {
+      setTgState((s) => ({ ...s, [team]: { status: 'error', msg: '손님은 과제방에 올릴 수 없습니다. 로그인 후 이용해 주세요.' } }));
+      return;
+    }
+    const cur = tgState[team];
+    if (cur?.status === 'sending') return;
+    if (cur?.status === 'done' && !window.confirm(`${team} 방에 이미 올렸습니다. 한 번 더 올릴까요?`)) return;
+    let blob: Blob | null = data?.audioBlob || loadedBlob || (data?.audioFile as Blob | null) || null;
+    if (!blob && data?.audioUrl) {
+      try {
+        blob = await (await fetch(data.audioUrl)).blob();
+      } catch {}
+    }
+    if (!blob || blob.size < 200) {
+      setTgState((s) => ({ ...s, [team]: { status: 'error', msg: '올릴 녹음이 없습니다. 먼저 녹음해 주세요.' } }));
+      return;
+    }
+    setTgState((s) => ({ ...s, [team]: { status: 'sending', msg: `${team} 방에 올리는 중...` } }));
+    const caption = `🎙 ${effectiveUserName} (${team})\n${getSubmissionText()}`;
+    const r = await sendRecordingToTelegram({
+      dept: team,
+      blob,
+      baseName: rawBase,
+      caption,
+      performer: effectiveUserName,
+      onProgress: (m) => setTgState((s) => ({ ...s, [team]: { status: 'sending', msg: m } })),
+    });
+    setTgState((s) => ({
+      ...s,
+      [team]: { status: r.ok ? 'done' : 'error', msg: r.ok ? `✅ ${r.message} 방에서 바로 들을 수 있습니다.` : r.message },
+    }));
   };
 
   // 2. Pure Telegram Share Function ("순수 텔레그램 공유기능")
@@ -391,7 +437,7 @@ export const AudioShareModal: React.FC<AudioShareModalProps> = ({
         {/* 1. 과제 제출 팀 선택: 5개 공식 부서 */}
         <div>
           <label className="text-xs font-bold text-slate-700 block mb-1.5">
-            과제 제출 부서 선택:
+            소속을 누르면 텔레그램 과제방에 바로 올라갑니다:
           </label>
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
             {OFFICIAL_DEPARTMENTS.map((team) => {
@@ -400,19 +446,37 @@ export const AudioShareModal: React.FC<AudioShareModalProps> = ({
                 <button
                   key={team}
                   type="button"
-                  onClick={() => setSelectedTeam(team)}
+                  onClick={() => uploadToTeamRoom(team)}
                   className={`py-2 px-1 rounded-xl text-xs font-extrabold transition cursor-pointer border text-center ${
-                    isSelected
+                    tgState[team]?.status === 'done'
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                      : isSelected
                       ? 'bg-[#0083e3] text-white border-[#0083e3] shadow-sm'
                       : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                   }`}
                 >
+                  {tgState[team]?.status === 'sending' ? '⏳ ' : tgState[team]?.status === 'done' ? '✓ ' : ''}
                   {team}
                 </button>
               );
             })}
           </div>
         </div>
+
+        {tgState[selectedTeam] && (
+          <div
+            className={`-mt-1 p-2.5 rounded-xl text-xs font-bold leading-relaxed border ${
+              tgState[selectedTeam].status === 'done'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : tgState[selectedTeam].status === 'error'
+                ? 'bg-red-50 border-red-200 text-red-800'
+                : 'bg-sky-50 border-sky-200 text-sky-900'
+            }`}
+          >
+            {tgState[selectedTeam].status === 'sending' && <RefreshCw className="inline w-3 h-3 mr-1 animate-spin" />}
+            {tgState[selectedTeam].msg}
+          </div>
+        )}
 
         {/* 2. 공유 메시지 미리보기 (낭독본문, 녹음시간, 제출일시) */}
         <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-2 text-xs">
@@ -480,7 +544,7 @@ export const AudioShareModal: React.FC<AudioShareModalProps> = ({
             className="w-full py-3 px-4 rounded-xl bg-[#24A1DE] hover:bg-[#1E88E5] active:scale-98 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
           >
             <Send className="w-4 h-4 fill-current" />
-            <span>텔레그램으로 과제방 바로 공유</span>
+            <span>텔레그램 앱에서 직접 골라 보내기</span>
           </button>
 
           {/* Button 2: 스마트폰 전체 앱 공유 (카카오톡/드라이브) */}
@@ -521,7 +585,7 @@ export const AudioShareModal: React.FC<AudioShareModalProps> = ({
 
           {/* User Hint - Matching user screenshot Image 3 */}
           <p className="text-[11px] text-slate-500 leading-snug px-1 pt-1">
-            💡 [텔레그램으로 과제방 바로 공유]를 누르면 텔레그램 앱이 열려 <strong>{selectedTeam} 과제제출방</strong>을 바로 선택해 전송할 수 있습니다.
+            💡 위에서 <strong>소속</strong>을 누르면 그 소속 텔레그램 과제방에 녹음 파일이 자동으로 올라가고, 방에서 바로 재생할 수 있습니다. 아래 버튼은 직접 골라 보내고 싶을 때 쓰세요.
           </p>
         </div>
 
@@ -569,6 +633,11 @@ export const AudioShareModal: React.FC<AudioShareModalProps> = ({
           </div>
 
           {/* Config popout if needed */}
+          {showConfig && isAdminUser && (
+            <div className="mt-2">
+              <TelegramSetupPanel />
+            </div>
+          )}
           {showConfig && (
             <div className="mt-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-2 animate-in fade-in">
               <p className="text-[10.5px] text-slate-600 leading-relaxed">
