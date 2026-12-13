@@ -21,6 +21,10 @@ const DEFAULT_SCRIPT_URL =
 const SETTINGS_KEY = '텔레그램_설정';
 // 모든 소속이 같이 쓰는 기본 과제방 (소속별 방을 따로 지정하지 않으면 여기로 올라감)
 const DEFAULT_CHAT = { id: process.env.TELEGRAM_DEFAULT_CHAT_ID || '-1003029572807', title: '과제제출방' };
+// 과제제출방 안의 소속별 주제(Topic) 번호 — 소속을 누르면 이 주제로 올라감
+const DEFAULT_TOPICS = {
+  // '경영팀': 12,
+};
 
 let currentScriptUrl = '';
 function scriptUrl() {
@@ -97,7 +101,9 @@ async function listChats() {
 
 async function resolveChat(dept) {
   const mapping = await loadMapping();
-  if (mapping[dept] && mapping[dept].id) return mapping[dept];
+  const topic = (mapping[dept] && mapping[dept].threadId) || DEFAULT_TOPICS[dept] || null;
+  if (mapping[dept] && mapping[dept].id) return { ...mapping[dept], threadId: topic };
+  if (topic) return { ...DEFAULT_CHAT, title: `${DEFAULT_CHAT.title} › ${dept}`, threadId: topic };
   // 방 이름에 소속 이름이 들어 있으면 자동으로 사용
   const found = await listChats();
   const hit = (found.chats || []).find((c) => String(c.title).replace(/\s/g, '').includes(String(dept).replace(/\s/g, '')));
@@ -152,6 +158,8 @@ export default async function handler(req, res) {
         ok: true,
         chat: { id: String(r.result.id), title: r.result.title || '', type: r.result.type },
         botStatus: m.ok ? m.result.status : 'unknown',
+        isForum: !!r.result.is_forum,
+        topics: DEFAULT_TOPICS,
       });
     }
 
@@ -178,6 +186,7 @@ export default async function handler(req, res) {
       const filename = String(q.filename || '성경낭독.mp3');
       const form = new FormData();
       form.append('chat_id', chat.id);
+      if (chat.threadId) form.append('message_thread_id', String(chat.threadId));
       form.append('audio', new Blob([buf], { type: 'audio/mpeg' }), filename);
       if (q.caption) form.append('caption', String(q.caption).slice(0, 1000));
       if (q.title) form.append('title', String(q.title).slice(0, 60));

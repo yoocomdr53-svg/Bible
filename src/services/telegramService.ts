@@ -17,6 +17,7 @@ export interface TgChat {
   id: string;
   title: string;
   type?: string;
+  threadId?: number | null; // 주제(Topic) 번호
 }
 export type TgMapping = Record<string, TgChat>;
 

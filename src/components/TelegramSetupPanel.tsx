@@ -105,7 +105,7 @@ export const TelegramSetupPanel: React.FC = () => {
       </div>
       <details className="bg-white/70 rounded-lg border border-sky-200 px-2 py-1">
         <summary className="cursor-pointer font-bold text-sky-900">채팅방 아이디로 직접 입력</summary>
-        <p className="text-slate-500 my-1">예: -1001234567890 (봇이 그 방에 들어가 있어야 올릴 수 있습니다)</p>
+        <p className="text-slate-500 my-1">왼쪽: 방 아이디(예: -1001234567890) · 오른쪽: 주제(Topic) 번호 — 주제로 나뉜 방이면 소속 주제의 번호를 넣습니다.</p>
         <div className="space-y-1">
           {OFFICIAL_DEPARTMENTS.map((d) => (
             <div key={d} className="flex items-center gap-2">
@@ -124,6 +124,20 @@ export const TelegramSetupPanel: React.FC = () => {
                 placeholder="-100..."
                 inputMode="numeric"
                 className="flex-1 min-w-0 px-1.5 py-1 bg-white border border-slate-300 rounded-lg font-mono text-[11px]"
+              />
+              <input
+                value={mapping[d]?.threadId ? String(mapping[d]?.threadId) : ''}
+                onChange={(e) => {
+                  const t = Number(e.target.value.replace(/\D/g, '')) || null;
+                  setMapping((m) => {
+                    const n = { ...m };
+                    n[d] = { id: n[d]?.id || '-1003029572807', title: n[d]?.title || `과제제출방 › ${d}`, threadId: t };
+                    return n;
+                  });
+                }}
+                placeholder="주제 번호"
+                inputMode="numeric"
+                className="w-16 px-1.5 py-1 bg-white border border-slate-300 rounded-lg font-mono text-[11px]"
               />
             </div>
           ))}
