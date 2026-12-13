@@ -142,12 +142,6 @@ export default async function handler(req, res) {
       });
     }
 
-    // 일회용: 연결 시험으로 올린 파일(메시지 20536) 삭제
-    if (action === 'cleanup_test') {
-      const r = await tg('deleteMessage', { chat_id: DEFAULT_CHAT.id, message_id: 20536 });
-      return res.status(200).json({ ok: !!r.ok, message: r.ok ? '시험 파일을 지웠습니다.' : r.description });
-    }
-
     if (action === 'chatinfo') {
       const id = String(q.id || '').trim();
       if (!/^-?\d+$/.test(id)) return res.status(400).json({ ok: false, message: '방 아이디 숫자를 넣어 주세요.' });
