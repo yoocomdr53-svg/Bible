@@ -19,6 +19,8 @@ export const config = { maxDuration: 60 };
 const DEFAULT_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbzHnO0-Yvmfr2A0ImQewLiWhvVEt1HG9pLFUEEexaBr0GwEnYRNGtNyBibvOJdRQW2lPg/exec';
 const SETTINGS_KEY = '텔레그램_설정';
+// 모든 소속이 같이 쓰는 기본 과제방 (소속별 방을 따로 지정하지 않으면 여기로 올라감)
+const DEFAULT_CHAT = { id: process.env.TELEGRAM_DEFAULT_CHAT_ID || '-1003029572807', title: '수퍼바이블 공동 과제방' };
 
 let currentScriptUrl = '';
 function scriptUrl() {
@@ -99,7 +101,7 @@ async function resolveChat(dept) {
   // 방 이름에 소속 이름이 들어 있으면 자동으로 사용
   const found = await listChats();
   const hit = (found.chats || []).find((c) => String(c.title).replace(/\s/g, '').includes(String(dept).replace(/\s/g, '')));
-  return hit || null;
+  return hit || DEFAULT_CHAT;
 }
 
 async function readBody(req) {

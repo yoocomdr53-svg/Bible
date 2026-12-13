@@ -227,7 +227,7 @@ export const AudioShareModal: React.FC<AudioShareModalProps> = ({
       return;
     }
     setTgState((s) => ({ ...s, [team]: { status: 'sending', msg: `${team} 방에 올리는 중...` } }));
-    const caption = `🎙 ${effectiveUserName} (${team})\n${getSubmissionText()}`;
+    const caption = `#${team.replace(/\s/g, '')} 🎙 ${effectiveUserName}\n${getSubmissionText()}`;
     const r = await sendRecordingToTelegram({
       dept: team,
       blob,

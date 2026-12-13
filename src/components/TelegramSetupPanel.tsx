@@ -93,7 +93,7 @@ export const TelegramSetupPanel: React.FC = () => {
               }}
               className="flex-1 min-w-0 px-1.5 py-1 bg-white border border-slate-300 rounded-lg text-[11px]"
             >
-              <option value="">(자동: 이름에 '{d}' 들어간 방)</option>
+              <option value="">(기본: 공동 과제방)</option>
               {chats.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.title}
