@@ -1339,6 +1339,13 @@ export function loginUser(
     return { success: false, message: '비밀번호를 입력해주세요.' };
   }
 
+  // '••••••••' 은 이 기기에서 마지막으로 로그인한 그 사람의 아이디일 때만 통과 (다른 아이디에는 사용 불가)
+  const usingRemembered =
+    password === '••••••••' && !!getRememberedId() && getRememberedId().toLowerCase() === loginId.toLowerCase();
+  if (password === '••••••••' && !usingRemembered) {
+    return { success: false, message: '비밀번호를 입력해주세요.' };
+  }
+
   // Check admin-designated blacklist
   if (isAccountInAdminBlacklist(loginId)) {
     return {
@@ -1365,7 +1372,7 @@ export function loginUser(
     if (
       matched.passwordHash &&
       matched.passwordHash !== password &&
-      password !== '••••••••'
+      !usingRemembered
     ) {
       return { success: false, message: '비밀번호가 일치하지 않습니다.' };
     }
@@ -1384,7 +1391,7 @@ export function loginUser(
     loginId.toLowerCase() === 'yoocomdr57' ||
     loginId.toLowerCase() === 'admin'
   ) {
-    if (password !== 'admin1234' && password !== '••••••••') {
+    if (password !== 'admin1234' && !usingRemembered) {
       return { success: false, message: '관리자 비밀번호가 일치하지 않습니다.' };
     }
     const adminUser: User = {

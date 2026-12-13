@@ -70,7 +70,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
   // Admin Settings Security Verification Modal state (관리자 전용 설정 진입 인증)
   const [showAdminAuthModal, setShowAdminAuthModal] = useState(false);
-  const [adminAuthId, setAdminAuthId] = useState('yoocomdr57@gmail.com');
+  const [adminAuthId, setAdminAuthId] = useState('');
   const [adminAuthPassword, setAdminAuthPassword] = useState('');
   const [showAdminAuthPassword, setShowAdminAuthPassword] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
@@ -145,13 +145,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
   // Load remembered ID on mount
   useEffect(() => {
     const savedId = getRememberedId();
+    // 이 기기에서 로그인했던 사람의 아이디만 유지 (처음이면 빈칸)
     if (savedId) {
       setLoginId(savedId);
       setLoginPassword('••••••••');
     } else {
-      // Default initial admin ID
-      setLoginId('yoocomdr57@gmail.com');
-      setLoginPassword('admin1234');
+      setLoginId('');
+      setLoginPassword('');
     }
   }, []);
 
@@ -403,7 +403,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   id="loginId"
                   type="text"
                   value={loginId}
-                  onChange={(e) => setLoginId(e.target.value)}
+                  onChange={(e) => {
+                    setLoginId(e.target.value);
+                    // 다른 아이디를 입력하면 저장된 비밀번호 표시(••••)를 지움
+                    if (loginPassword === '••••••••') setLoginPassword('');
+                  }}
                   placeholder="아이디 또는 이메일 입력"
                   required
                   className="w-full h-11 pl-10 pr-3 text-[13px] font-medium text-slate-800 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-1.5 focus:ring-slate-800 focus:border-slate-800 transition shadow-xs"
@@ -853,7 +857,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     type="text"
                     value={adminAuthId}
                     onChange={(e) => setAdminAuthId(e.target.value)}
-                    placeholder="yoocomdr57@gmail.com"
+                    placeholder="관리자 아이디"
                     required
                     className="w-full h-11 pl-10 pr-3.5 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-amber-400 focus:ring-1 focus:ring-amber-400 text-xs text-white placeholder-slate-500 outline-none transition"
                   />
