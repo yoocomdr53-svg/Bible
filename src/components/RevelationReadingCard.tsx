@@ -8,7 +8,9 @@ import {
   RevSectionId,
   getMyRevStats,
   saveRevSettings,
-  nextChapter,
+  getRevPlan,
+  RevReading,
+  formatChapterRanges,
   getRevLog,
   setRevChaptersChecked,
   resetRevelation,
@@ -65,18 +67,22 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
   const [showReset, setShowReset] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   // 날짜별 낭독 기록: 이 기기 기록 + 구글 시트 기록(다른 기기 포함)
-  const [sheetEntries, setSheetEntries] = useState<{ d: string; ch: number }[]>([]);
+  const [sheetEntries, setSheetEntries] = useState<RevReading[]>([]);
+  const [sheetChecked, setSheetChecked] = useState(false);
   useEffect(() => {
     let alive = true;
     const load = () =>
       fetchMyRevSheetEntries(userEmail).then((r) => {
         if (alive && r) setSheetEntries(r);
+      }).catch(() => {}).finally(() => {
+        if (alive) setSheetChecked(true);
       });
     load();
     const t = setInterval(load, 60000);
     // 체크·해제·초기화 직후: 시트 반영을 기다렸다가 다시 불러옴 (그 사이엔 이 기기 기록만 표시)
     let t2: ReturnType<typeof setTimeout> | null = null;
-    const onChange = () => {
+    const onChange = (e: Event) => {
+      if ((e as CustomEvent).detail?.settingsOnly) return; // 구간만 바꾼 경우 기록은 그대로
       setSheetEntries([]);
       if (t2) clearTimeout(t2);
       t2 = setTimeout(load, 4000);
@@ -89,7 +95,8 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
       window.removeEventListener(REV_CHANGED_EVENT, onChange);
     };
   }, [userEmail]);
-  const daily = summarizeRevByDate([...getRevLog(userEmail), ...sheetEntries]);
+  const allEntries: RevReading[] = [...getRevLog(userEmail), ...sheetEntries];
+  const daily = summarizeRevByDate(allEntries);
 
   useEffect(() => {
     const refresh = () => setStats(getMyRevStats(userEmail));
@@ -105,7 +112,19 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
   }, [userEmail]);
 
   const sec = REV_SECTIONS[stats.settings.section];
-  const next = nextChapter(userEmail);
+  const plan = getRevPlan(allEntries, stats.settings.section);
+  const next = plan.start;
+  const planLabel = plan.start === plan.end ? `${plan.start}장` : `${plan.start}–${plan.end}장`;
+  const planHint = (() => {
+    if (!plan.lastDate) return sheetChecked ? '아직 기록이 없어 처음부터 시작합니다' : '낭독 기록을 확인하고 있습니다…';
+    const today = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(today.getDate() - 1);
+    const [, m, d] = plan.lastDate.split('-').map(Number);
+    const isToday = plan.lastDate === toDateStr(today);
+    const when = isToday ? '오늘' : plan.lastDate === toDateStr(yesterday) ? '어제' : `${m}월 ${d}일`;
+    return `${when} ${formatChapterRanges(plan.lastChapters)} 완료 · ${isToday ? '다음은' : '오늘은'} ${next}장부터`;
+  })();
 
   const setSection = (id: RevSectionId) => saveRevSettings({ ...stats.settings, section: id }, userEmail);
 
@@ -131,7 +150,7 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
     flash(`${REV_RESET_LABEL[scope]} ${n}건을 지웠습니다.`);
   };
   const doResetSettings = () => {
-    if (!window.confirm('낭독 구간을 1–11장으로 되돌릴까요? (기록은 그대로 둡니다)')) return;
+    if (!window.confirm('낭독 구간을 자동 이어가기로 되돌릴까요? (기록은 그대로 둡니다)')) return;
     resetRevSettings(userEmail);
     flash('설정을 처음 상태로 되돌렸습니다.');
   };
@@ -141,8 +160,8 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
             {/* 구간 선택 */}
             <div className="space-y-2">
               <p className="text-xs font-bold text-slate-600">낭독 구간</p>
-              <div className="grid grid-cols-2 gap-2">
-                {(['A', 'B'] as RevSectionId[]).map((id) => {
+              <div className="grid grid-cols-3 gap-2">
+                {(['AUTO', 'A', 'B'] as RevSectionId[]).map((id) => {
                   const s = REV_SECTIONS[id];
                   const on = stats.settings.section === id;
                   return (
@@ -155,11 +174,16 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
                       }`}
                     >
                       <div className="text-sm font-black">{s.label}</div>
-                      <div className="text-[11px]">{s.title}</div>
+                      <div className="text-[11px]">{id === 'AUTO' ? s.title : `${s.title}만`}</div>
                     </button>
                   );
                 })}
               </div>
+              {stats.settings.section === 'AUTO' && (
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  1–11장 녹음을 마치면 다음은 12장부터, 22장까지 마치면 다시 1장부터 시작합니다. 중간에 멈추면 멈춘 다음 장부터 이어집니다.
+                </p>
+              )}
             </div>
 
             {/* 장별 현황 (이번 달) */}
@@ -243,7 +267,7 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
                       </span>
                       <span className={`block text-[11px] ${all ? 'text-emerald-50' : 'text-slate-400'}`}>
                         {all ? `${checkDay === 'today' ? '오늘' : '어제'} 읽음` : done ? `${done}/11장 낭독됨 · 누르면 나머지까지 읽음 처리` : '누르면 읽음 처리'}
-                        {stats.settings.section === id && ' · 진행률 반영'}
+                        {(stats.settings.section === id || stats.settings.section === 'AUTO') && ' · 진행률 반영'}
                       </span>
                     </span>
                   </button>
@@ -296,7 +320,7 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
                     onClick={doResetSettings}
                     className="w-full rounded-xl py-2 text-[11px] font-bold border border-slate-200 text-slate-600"
                   >
-                    설정 초기화 (구간 1–11장)
+                    설정 초기화 (자동 이어가기)
                   </button>
                   <p className="text-[10px] text-slate-400">기록 초기화는 이 기기와 관리자 화면(구글 시트)의 내 기록을 함께 지웁니다.</p>
                 </div>
@@ -353,6 +377,7 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
           <ProgressRow s={stats.month} compact={!inline} />
         </div>
 
+        <p className="text-center text-[12px] font-bold text-indigo-700 bg-indigo-50 rounded-xl px-3 py-2">{planHint}</p>
         <button
           type="button"
           onClick={(e) => {
@@ -362,7 +387,7 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
           className="w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl py-2.5 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
         >
           <Mic className="w-4 h-4" />
-          계시록 {next}장 낭독하기
+          계시록 {planLabel} 녹음하기
         </button>
       </section>
 
@@ -404,7 +429,7 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
               }}
               className="w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl py-3 text-sm font-bold flex items-center justify-center gap-2"
             >
-              <Mic className="w-4 h-4" /> 계시록 {next}장 낭독하기
+              <Mic className="w-4 h-4" /> 계시록 {planLabel} 녹음하기
             </button>
             <p className="text-[10px] text-slate-400 text-center">
               낭독 녹음을 저장하면 자동으로 기록됩니다 (같은 날 같은 장은 1번으로 계산)

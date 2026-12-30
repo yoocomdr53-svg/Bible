@@ -1,6 +1,6 @@
 /**
  * 계시록 낭독관리
- *  - 구간: 1–11장(전반부) / 12–22장(후반부) 중 선택
+ *  - 구간: 자동 이어가기(1–11장 → 다음 날 12–22장 → 다시 1장) / 1–11장만 / 12–22장만 중 선택
  *  - 목표: 하루 N장 → 주간 목표 = N×7, 월간 목표 = N×(그 달 일수)
  *  - 진행률 = 기간 안에 낭독한 장 수 ÷ 기간 목표 (최대 100%)
  *  - 기록: 이 기기(사용자별) + 구글 시트 [계시록_낭독기록] (관리자 화면에서 전체 회원 현황 조회)
@@ -12,8 +12,9 @@ import { findRosterMemberFor } from './authService';
 export const REV_BOOK = '요한계시록';
 export const REV_SHEET = '계시록_낭독기록';
 
-export type RevSectionId = 'A' | 'B';
+export type RevSectionId = 'AUTO' | 'A' | 'B';
 export const REV_SECTIONS: Record<RevSectionId, { id: RevSectionId; label: string; title: string; start: number; end: number }> = {
+  AUTO: { id: 'AUTO', label: '1–22장', title: '자동 이어가기', start: 1, end: 22 },
   A: { id: 'A', label: '1–11장', title: '전반부', start: 1, end: 11 },
   B: { id: 'B', label: '12–22장', title: '후반부', start: 12, end: 22 },
 };
@@ -78,17 +79,18 @@ export function getRevSettings(email?: string): RevSettings {
     if (raw) {
       const p = JSON.parse(raw);
       return {
-        section: p.section === 'B' ? 'B' : 'A',
+        // v2 표시가 없는 예전 설정(구간 고정)은 자동 이어가기로 바꿈 — 이후 직접 고른 구간은 유지
+        section: p.v === 2 && (p.section === 'A' || p.section === 'B') ? p.section : 'AUTO',
         dailyGoal: 1, // 하루 목표는 1장 고정 (v2.6.8)
       };
     }
   } catch {}
-  return { section: 'A', dailyGoal: 1 };
+  return { section: 'AUTO', dailyGoal: 1 };
 }
 export function saveRevSettings(s: RevSettings, email?: string): void {
   try {
-    localStorage.setItem(getUserScopeKey(SETTINGS_KEY, email), JSON.stringify({ ...s, dailyGoal: 1 }));
-    window.dispatchEvent(new CustomEvent(REV_CHANGED_EVENT));
+    localStorage.setItem(getUserScopeKey(SETTINGS_KEY, email), JSON.stringify({ ...s, dailyGoal: 1, v: 2 }));
+    window.dispatchEvent(new CustomEvent(REV_CHANGED_EVENT, { detail: { settingsOnly: true } }));
   } catch {}
 }
 
@@ -135,7 +137,7 @@ function currentEmail(): string {
 }
 
 /** 장 번호로 구간 판단 (1–11장 / 12–22장) */
-export function revSectionOf(chapter: number): RevSectionId {
+export function revSectionOf(chapter: number): 'A' | 'B' {
   return chapter >= REV_SECTIONS.B.start ? 'B' : 'A';
 }
 
@@ -251,9 +253,9 @@ export function resetRevelation(scope: RevResetScope): number {
   return removed;
 }
 
-/** 구간을 처음 상태(1–11장)로 */
+/** 구간을 처음 상태(자동 이어가기)로 */
 export function resetRevSettings(email?: string): void {
-  saveRevSettings({ section: 'A', dailyGoal: 1 }, email);
+  saveRevSettings({ section: 'AUTO', dailyGoal: 1 }, email);
 }
 
 // ───────────── 통계 ─────────────
@@ -299,25 +301,57 @@ export function getMyRevStats(email?: string) {
     day: computePeriodStats(log, settings, 'day'),
     week: computePeriodStats(log, settings, 'week'),
     month: computePeriodStats(log, settings, 'month'),
-    lastChapter: lastChapterInSection(log, settings.section),
     streak: currentStreak(log, settings.section),
   };
 }
 
-/** 선택 구간에서 가장 최근에 낭독한 장 */
-function lastChapterInSection(log: RevLogEntry[], section: RevSectionId): number | null {
-  const sec = REV_SECTIONS[section];
-  const inSec = log.filter((e) => e.ch >= sec.start && e.ch <= sec.end).sort((a, b) => a.t - b.t);
-  return inSec.length ? inSec[inSec.length - 1].ch : null;
+export interface RevReading {
+  d: string;
+  ch: number;
+  t?: number;
+}
+export interface RevPlan {
+  start: number; // 이번에 시작할 장
+  end: number; // 이번 분량의 마지막 장 (11 또는 22)
+  lastDate: string; // 마지막으로 낭독한 날 (없으면 '')
+  lastChapters: number[]; // 그날 낭독한 장
 }
 
-/** 다음에 낭독할 장 (마지막 장 다음, 구간 끝이면 처음으로) */
-export function nextChapter(email?: string): number {
-  const s = getRevSettings(email);
-  const sec = REV_SECTIONS[s.section];
-  const last = lastChapterInSection(getRevLog(email), s.section);
-  if (!last || last >= sec.end) return sec.start;
-  return last + 1;
+/** 시트의 기록일시("2026. 12. 30. 오후 2:40:05" 또는 ISO) → 시각(ms), 알 수 없으면 0 */
+export function parseSheetTime(v: unknown): number {
+  const s = String(v || '');
+  const m = s.match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})\D*?(오전|오후)\s*(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (m) {
+    const h = (Number(m[5]) % 12) + (m[4] === '오후' ? 12 : 0);
+    return new Date(+m[1], +m[2] - 1, +m[3], h, +m[6], +(m[7] || 0)).getTime();
+  }
+  return Date.parse(s) || 0;
+}
+
+/**
+ * 이어서 낭독할 분량: 마지막으로 낭독한 장의 다음 장부터 (1–11장을 마쳤으면 12–22장, 22장까지 마쳤으면 다시 1장)
+ * @param entries 이 기기 기록 + 구글 시트 기록 (순서 무관)
+ */
+export function getRevPlan(entries: RevReading[], section: RevSectionId = 'AUTO'): RevPlan {
+  const { start: lo, end: hi } = REV_SECTIONS[section];
+  const inRange = entries.filter((e) => e.ch >= lo && e.ch <= hi);
+  const lastDate = inRange.reduce((max, e) => (e.d > max ? e.d : max), '');
+  const lastDay = inRange.filter((e) => e.d === lastDate).sort((a, b) => (a.t || 0) - (b.t || 0) || a.ch - b.ch);
+  const read = new Set(lastDay.map((e) => e.ch));
+  let start = lo;
+  if (lastDay.length && read.size < hi - lo + 1) {
+    start = lastDay[lastDay.length - 1].ch;
+    // 다음 장으로 넘어가되, 그날 이미 낭독한 장은 건너뜀
+    do {
+      start = start >= hi ? lo : start + 1;
+    } while (read.has(start));
+  }
+  return {
+    start,
+    end: REV_SECTIONS[revSectionOf(start)].end,
+    lastDate,
+    lastChapters: Array.from(read).sort((a, b) => a - b),
+  };
 }
 
 /** 오늘(또는 어제)부터 거꾸로 이어진 낭독 연속일 */
@@ -383,9 +417,10 @@ export async function fetchRevelationAdminRows(): Promise<{ success: boolean; ro
       name: g.name,
       memberId: g.memberId,
       settings,
-      day: computePeriodStats(g.entries, settings, 'day'),
-      week: computePeriodStats(g.entries, settings, 'week'),
-      month: computePeriodStats(g.entries, settings, 'month'),
+      // 달성률은 1–22장 전체로 계산 (1–11장·12–22장을 번갈아 낭독해도 모두 반영)
+      day: computePeriodStats(g.entries, { ...settings, section: 'AUTO' }, 'day'),
+      week: computePeriodStats(g.entries, { ...settings, section: 'AUTO' }, 'week'),
+      month: computePeriodStats(g.entries, { ...settings, section: 'AUTO' }, 'month'),
       lastDate: g.entries.map((e) => e.d).sort().pop() || '',
       daily: summarizeRevByDate(g.entries),
     });
@@ -462,7 +497,7 @@ export function summarizeRevByDate(entries: { d: string; ch: number }[]): RevDai
 }
 
 /** 이 회원의 구글 시트 기록 (다른 기기에서 낭독한 것 포함) */
-export async function fetchMyRevSheetEntries(email?: string): Promise<{ d: string; ch: number }[] | null> {
+export async function fetchMyRevSheetEntries(email?: string): Promise<RevReading[] | null> {
   const login = (email || currentEmail()).toLowerCase().trim();
   if (!login) return null;
   const canon = String(findRosterMemberFor(login)?.email || login).toLowerCase().trim();
@@ -480,8 +515,9 @@ export async function fetchMyRevSheetEntries(email?: string): Promise<{ d: strin
     .map((r: any) => ({
       d: String(r['낭독일자'] || '').slice(0, 10).replace(/\./g, '-'),
       ch: Number(r['장']),
+      t: parseSheetTime(r['기록일시']),
     }))
-    .filter((x: { d: string; ch: number }) => /^\d{4}-\d{2}-\d{2}$/.test(x.d) && x.ch >= 1 && x.ch <= 22);
+    .filter((x: RevReading) => /^\d{4}-\d{2}-\d{2}$/.test(x.d) && x.ch >= 1 && x.ch <= 22);
 }
 
 export { getTodayDateString };

@@ -143,7 +143,7 @@ export const RevelationAdminPanel: React.FC<Props> = ({ members }) => {
           <thead className="bg-slate-50 text-slate-500">
             <tr>
               <th className="px-2 py-2 text-left">회원</th>
-              <th className="px-2 py-2">구간</th>
+              <th className="px-2 py-2 whitespace-nowrap">최근 구간</th>
               <th className="px-2 py-2">일목표</th>
               <th className="px-2 py-2">오늘</th>
               <th className="px-2 py-2">이번 주</th>

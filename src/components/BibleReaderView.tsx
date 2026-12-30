@@ -1928,6 +1928,11 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
                 </div>
               );
             })}
+            {selectedBook === '요한계시록' && (selectedChapter === 11 || selectedChapter === 22) && (
+              <p className="mt-2 py-3 px-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold text-[13px] text-center leading-relaxed">
+                {selectedChapter === 11 ? '1–11장' : '12–22장'} 분량의 마지막 장입니다. 아래 [완료]를 눌러 저장하세요.
+              </p>
+            )}
             {selectedChapter < (BIBLE_BOOKS.find((b) => b.name === selectedBook)?.chaptersCount || 50) && (
               <button
                 type="button"
