@@ -44,7 +44,7 @@ import {
 } from 'lucide-react';
 import { User } from '../types';
 import { getAudioFromStorage } from '../utils/audioStorage';
-import { BIBLE_BOOKS } from '../data/bibleData';
+import { BIBLE_BOOKS, getTodayDateString } from '../data/bibleData';
 import {
   MemberReadingProfile,
   MemberRecordingItem,
@@ -226,7 +226,7 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
     role: '성도',
     phone: '010-',
     email: '',
-    registeredDate: new Date().toISOString().slice(0, 10).replace(/-/g, '.'),
+    registeredDate: getTodayDateString().replace(/-/g, '.'),
     birthdate: '1985.01.01',
     baptismStatus: '세례' as '유아세례' | '세례' | '입교' | '학습' | '원입',
     smallGroup: '',
@@ -626,7 +626,7 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
         role: '성도',
         phone: '010-',
         email: '',
-        registeredDate: new Date().toISOString().slice(0, 10).replace(/-/g, '.'),
+        registeredDate: getTodayDateString().replace(/-/g, '.'),
         birthdate: '1995.01.01',
         baptismStatus: '세례',
         smallGroup: '',
@@ -873,7 +873,7 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `수퍼바이블_회원성경낭독관리_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `수퍼바이블_회원성경낭독관리_${getTodayDateString()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -891,7 +891,7 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
       title: newCampTitle.trim(),
       description: '교회 공동체 말씀 낭독 캠페인',
       targetScope: newCampScope,
-      startDate: new Date().toISOString().slice(0, 10).replace(/-/g, '.'),
+      startDate: getTodayDateString().replace(/-/g, '.'),
       endDate: '2026.12.31',
       participantsCount: members.length,
       avgProgress: 0,
@@ -1170,7 +1170,7 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `수퍼바이블_구글스프레드시트_5개시트_yoocomdr57_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `수퍼바이블_구글스프레드시트_5개시트_yoocomdr57_${getTodayDateString()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

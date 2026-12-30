@@ -28,6 +28,7 @@ import {
   getCurrentReadingLocation,
   saveCurrentReadingLocation,
   getCompletedChapters,
+  getTodayDateString,
 } from '../data/bibleData';
 import { BibleReaderView } from './BibleReaderView';
 import { StatsView } from './StatsView';
@@ -120,7 +121,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
   // Today's Verse (오늘의 말씀 - 날짜별 자동 수정/갱신 및 순환 관리)
   const [todayVerse, setTodayVerse] = useState<BibleVerse>(() => {
     try {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = getTodayDateString();
       const saved = localStorage.getItem('superbible_today_verse_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -135,7 +136,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
   // 매일 자정 또는 날짜 변경 시 오늘의 말씀 자동 갱신
   useEffect(() => {
     const updateAutoDailyVerse = () => {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = getTodayDateString();
       try {
         const saved = localStorage.getItem('superbible_today_verse_v1');
         if (saved) {
@@ -163,7 +164,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
     const nextVerse = DAILY_GRACE_VERSES[nextIndex];
     setTodayVerse(nextVerse);
     try {
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = getTodayDateString();
       localStorage.setItem('superbible_today_verse_v1', JSON.stringify({ date: todayStr, verse: nextVerse }));
     } catch (e) {}
   };

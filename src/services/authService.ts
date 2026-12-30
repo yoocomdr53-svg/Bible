@@ -6,7 +6,7 @@ import {
   OFFICIAL_DEPARTMENTS,
   OfficialDepartment,
 } from '../data/adminData';
-import { getCompletedChapters, getUserScopeKey } from '../data/bibleData';
+import { getCompletedChapters, getTodayDateString, getUserScopeKey } from '../data/bibleData';
 import {
   syncMemberRegistrationToGoogleSheet,
   syncProgressToGoogleSheet,
@@ -527,7 +527,7 @@ export async function createMemberByAdmin(
       role: cleanRole,
       phone: cleanPhone,
       email: cleanEmail,
-      registeredDate: formData.registeredDate || new Date().toISOString().slice(0, 10).replace(/-/g, '.'),
+      registeredDate: formData.registeredDate || getTodayDateString().replace(/-/g, '.'),
       birthdate: formData.birthdate || '1995.01.01',
       baptismStatus: formData.baptismStatus || '세례',
       smallGroup: formData.smallGroup || `${cleanDept} 1구역`,
@@ -882,7 +882,7 @@ export function syncMemberToAdminRoster(
       role: isMasterAdmin ? '관리자' : '성도',
       phone: phoneStr,
       email: user.email,
-      registeredDate: new Date().toISOString().slice(0, 10).replace(/-/g, '.'),
+      registeredDate: getTodayDateString().replace(/-/g, '.'),
       birthdate: '1995.01.01',
       baptismStatus: '원입',
       smallGroup: `${validDept} 1구역`,
@@ -917,7 +917,7 @@ export function syncMemberToAdminRoster(
       role: '성도',
       phone: phoneStr,
       email: user.email,
-      registeredDate: new Date().toISOString().slice(0, 10).replace(/-/g, '.'),
+      registeredDate: getTodayDateString().replace(/-/g, '.'),
       birthdate: '1995.01.01',
       baptismStatus: '원입',
       smallGroup: `${deptChosen} 1구역`,
@@ -990,7 +990,7 @@ export function updateMemberReadingProgress(
         role: isMasterAdmin ? '관리자' : '성도',
         phone: '010-미등록',
         email: userEmail || 'user@superbible.app',
-        registeredDate: new Date().toISOString().slice(0, 10).replace(/-/g, '.'),
+        registeredDate: getTodayDateString().replace(/-/g, '.'),
         birthdate: '1990.01.01',
         baptismStatus: '세례교인',
         smallGroup: `${dept} 1구역`,
