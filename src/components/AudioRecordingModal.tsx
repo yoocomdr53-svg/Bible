@@ -6,7 +6,7 @@ import {
   updateMemberReadingProgress,
   getActiveSession,
 } from '../services/authService';
-import { markChapterRangeCompleted, addTodayReadChapter } from '../data/bibleData';
+import { markChapterRangeCompleted, addTodayReadChapter, getTodayDateString } from '../data/bibleData';
 import { AudioShareModal, AudioShareData } from './AudioShareModal';
 import { convertBlobToMp3 } from '../utils/audioToMp3';
 import { saveAudioToStorage } from '../utils/audioStorage';
@@ -247,7 +247,7 @@ export const AudioRecordingModal: React.FC<AudioRecordingModalProps> = ({
       title: `${chapterRangeText} 낭독 녹음`,
       verseRef: chapterRangeText,
       duration: formatTime(recordedSeconds || 15),
-      date: new Date().toISOString().slice(0, 10).replace(/-/g, '.'),
+      date: getTodayDateString().replace(/-/g, '.'),
       audioBlobUrl: finalUrl || undefined,
     };
 

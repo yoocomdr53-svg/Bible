@@ -32,6 +32,7 @@ import {
   markChapterRangeCompleted,
   saveCurrentReadingLocation,
   addTodayReadChapter,
+  getTodayDateString,
 } from '../data/bibleData';
 import { BibleVerse } from '../types';
 import { BibleSelectorModal } from './BibleSelectorModal';
@@ -1530,7 +1531,7 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
 
     const session = getActiveSession();
     const durationStr = recordDurationSec > 0 ? formatHMS(recordDurationSec) : `${recordedVerses.length * 15 || 45}초`;
-    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '.');
+    const dateStr = getTodayDateString().replace(/-/g, '.');
 
     // 낭독한 장 범위 계산 (예: 말라기 1~5장 또는 말라기 1장)
     const minCh = Math.min(recordStartChapter, recordEndChapter);
