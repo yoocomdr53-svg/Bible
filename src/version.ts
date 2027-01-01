@@ -2,8 +2,8 @@
 // Single source of truth for SuperBible app name and incremental versioning
 
 export const APP_NAME = 'SuperBible';
-export const APP_VERSION = '3.0.10';
-export const APP_BUILD_DATE = '2026-12-30';
+export const APP_VERSION = '3.0.11';
+export const APP_BUILD_DATE = '2027-01-01';
 export const APP_FULL_TITLE = `${APP_NAME} ${APP_VERSION}`;
 export const APP_SUBTITLE = '스마트 성경 통독 & 말씀 낭독 녹음 시스템';
 
@@ -15,6 +15,18 @@ export interface AppReleaseInfo {
 }
 
 export const APP_RELEASE_HISTORY: AppReleaseInfo[] = [
+  {
+    version: 'Ver 3.0.11',
+    name: 'SuperBible',
+    releaseDate: '2027.01.01',
+    changes: [
+      '녹음: 마이크가 꺼져 있으면 녹음을 시작하지 않고 허용 방법을 안내 (소리 없는 기록이 저장되던 문제 수정)',
+      '녹음: 저장하지 않고 뒤로 가면 저장할지 물어봄',
+      '녹음: 녹음 중에는 앱 자동 업데이트를 미룸 (새로고침으로 녹음이 사라지던 문제 수정)',
+      '녹음: 원본을 먼저 저장한 뒤 MP3로 변환 (긴 녹음 보호)',
+      '재생: 이 기기에 소리가 없으면 구글 드라이브(10일 보관)에서 불러오고, 없으면 이유를 안내',
+    ],
+  },
   {
     version: 'Ver 3.0.10',
     name: 'SuperBible',

@@ -24,9 +24,12 @@ import { convertBlobToMp3 } from '../utils/audioToMp3';
 import { APP_NAME, APP_VERSION } from '../version';
 import { OFFICIAL_DEPARTMENTS } from '../data/adminData';
 import { sendRecordingToTelegram } from '../services/telegramService';
+import { rememberDriveFile } from '../services/recordingAudioService';
+import { setRecordingBusy } from '../utils/recordingGuard';
 import { TelegramSetupPanel } from './TelegramSetupPanel';
 
 export interface AudioShareData {
+  recordingId?: string; // 드라이브 파일과 녹음 기록을 연결하는 번호
   title: string;
   verseRef: string;
   duration?: string;
@@ -100,6 +103,12 @@ export const AudioShareModal: React.FC<AudioShareModalProps> = ({
       setCustomPassageName(data.title.replace(/ 낭독 녹음$/, ''));
     }
   }, [data]);
+
+  // 업로드 중에 자동 업데이트로 새로고침되지 않게 함
+  useEffect(() => {
+    setRecordingBusy('share', isOpen);
+    return () => setRecordingBusy('share', false);
+  }, [isOpen]);
 
   // Load blob from audioUrl if audioBlob is missing
   useEffect(() => {
@@ -192,6 +201,7 @@ export const AudioShareModal: React.FC<AudioShareModalProps> = ({
       setSyncMsg(`구글 드라이브 [${res.userFolderName || folderName}] 폴더 저장 및 시트 자동 동기화 완료! (10일 보관)`);
       setUserFolderName(res.userFolderName || folderName);
       if (res.fileUrl) setDriveFileUrl(res.fileUrl);
+      if (res.fileId && data?.recordingId) rememberDriveFile(data.recordingId, res.fileId);
     } else {
       setSyncStatus('error');
       setSyncMsg(res.message);

@@ -3,6 +3,7 @@
 // Supports PC (Windows Chrome/Edge desktop PWA) and mobile (Android/iOS)
 
 import { APP_VERSION } from '../version';
+import { isRecordingBusy, reloadWhenIdle } from '../utils/recordingGuard';
 
 export interface UpdateCheckResult {
   hasUpdate: boolean;
@@ -147,7 +148,7 @@ export async function applyAppUpdate(newVersion?: string): Promise<void> {
   } catch (e) {}
 
   setTimeout(() => {
-    window.location.reload();
+    reloadWhenIdle();
   }, 1200);
 }
 
@@ -178,7 +179,7 @@ export function initAutoUpdateService(
               if (installing.state === 'installed' && navigator.serviceWorker.controller) {
                 console.log('[SuperBible] New ServiceWorker installed, activating...');
                 installing.postMessage({ type: 'SKIP_WAITING' });
-                if (onUpdateDetected) onUpdateDetected('최신 버전');
+                if (onUpdateDetected && !isRecordingBusy()) onUpdateDetected('최신 버전');
               }
             });
           }
@@ -193,18 +194,20 @@ export function initAutoUpdateService(
       if (!hasTriggeredReload) {
         hasTriggeredReload = true;
         console.log('[SuperBible] Controller updated, refreshing page...');
-        window.location.reload();
+        reloadWhenIdle();
       }
     });
   }
 
   // 2. Routine version check function
   const triggerRoutineCheck = async () => {
+    // 녹음 중에는 업데이트 확인을 미룸 (새로고침으로 녹음이 사라지는 것 방지)
+    if (isRecordingBusy()) return;
     if (activeRegistration) {
       activeRegistration.update().catch(() => {});
     }
     const check = await checkForAppUpdate();
-    if (check.hasUpdate && check.serverVersion) {
+    if (check.hasUpdate && check.serverVersion && !isRecordingBusy()) {
       if (onUpdateDetected) {
         onUpdateDetected(check.serverVersion);
       }

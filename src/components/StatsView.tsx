@@ -28,7 +28,8 @@ import {
 import { AudioShareModal, AudioShareData } from './AudioShareModal';
 import { getUserRecordings, deleteUserRecordingFromStore } from '../services/authService';
 import { getUserScopeKey } from '../data/bibleData';
-import { getAudioFromStorage, deleteAudioFromStorage } from '../utils/audioStorage';
+import { deleteAudioFromStorage } from '../utils/audioStorage';
+import { loadRecordingAudio, describePlayError, AUDIO_MISSING_MESSAGE } from '../services/recordingAudioService';
 
 interface StatsViewProps {
   user: User;
@@ -141,6 +142,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   // Audio Playback state
   const [playingId, setPlayingId] = useState<string | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const playRequestRef = useRef<string | null>(null);
 
   // Overall Stats
   const [ntStats, setNtStats] = useState(getNewTestamentStats);
@@ -502,6 +504,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   // Play audio function (IndexedDB에서 영구 복원 지원)
   const togglePlayAudio = async (rec: UserRecording) => {
     if (playingId === rec.id) {
+      playRequestRef.current = null;
       if (audioPlayerRef.current) {
         audioPlayerRef.current.pause();
       }
@@ -514,39 +517,45 @@ export const StatsView: React.FC<StatsViewProps> = ({
     }
 
     setPlayingId(rec.id);
+    playRequestRef.current = rec.id;
 
-    let streamUrl = rec.audioBlobUrl;
-    // 새로고침 등으로 Blob URL이 만료된 경우 IndexedDB에서 영구 보관된 MP3 복원
-    try {
-      const storedBlob = await getAudioFromStorage(rec.id);
-      if (storedBlob && storedBlob.size > 0) {
-        streamUrl = URL.createObjectURL(storedBlob);
-      }
-    } catch (e) {}
-
-    if (streamUrl) {
-      const audio = new Audio(streamUrl);
-      audioPlayerRef.current = audio;
-      audio.onended = () => setPlayingId(null);
-      audio.onerror = () => {
-        setPlayingId(null);
-      };
-      audio.play().catch(() => {
-        setPlayingId(null);
-      });
-    } else {
-      setTimeout(() => setPlayingId(null), 3000);
+    // 이 기기 → 구글 드라이브 순서로 소리를 찾음
+    const blob = await loadRecordingAudio(rec);
+    if (playRequestRef.current !== rec.id) return; // 불러오는 동안 다른 녹음을 눌렀거나 멈춤
+    if (!blob) {
+      setPlayingId(null);
+      alert(AUDIO_MISSING_MESSAGE);
+      return;
     }
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audioPlayerRef.current = audio;
+    audio.onended = () => {
+      URL.revokeObjectURL(url);
+      setPlayingId(null);
+    };
+    audio.play().catch((err) => {
+      if (err?.name === 'AbortError') return; // 사용자가 바로 멈춘 경우
+      setPlayingId(null);
+      alert(describePlayError(err));
+    });
   };
 
   // Open Share Modal
-  const handleOpenShare = (rec: UserRecording) => {
+  const handleOpenShare = async (rec: UserRecording) => {
+    const blob = await loadRecordingAudio(rec);
+    if (!blob) {
+      alert(AUDIO_MISSING_MESSAGE);
+      return;
+    }
     setShareData({
+      recordingId: rec.id,
       title: rec.title,
       verseRef: rec.verseRef,
       duration: rec.duration,
       date: rec.date,
-      audioUrl: rec.audioBlobUrl,
+      audioBlob: blob,
+      audioUrl: URL.createObjectURL(blob),
     });
   };
 

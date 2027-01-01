@@ -43,7 +43,7 @@ import {
   UserX,
 } from 'lucide-react';
 import { User } from '../types';
-import { getAudioFromStorage } from '../utils/audioStorage';
+import { loadRecordingAudio, describePlayError, AUDIO_MISSING_MESSAGE } from '../services/recordingAudioService';
 import { BIBLE_BOOKS, getTodayDateString } from '../data/bibleData';
 import {
   MemberReadingProfile,
@@ -340,12 +340,14 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
   });
   const [playingRecId, setPlayingRecId] = useState<string | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const playRequestRef = useRef<string | null>(null);
   const [feedbackModalRec, setFeedbackModalRec] = useState<MemberRecordingItem | null>(null);
   const [feedbackInput, setFeedbackInput] = useState('');
 
   // 낭독 음원 재생 및 중지 핸들러 (실제 녹음된 MP3 오디오 재생 지원)
   const handleTogglePlayRec = async (rec: MemberRecordingItem) => {
     if (playingRecId === rec.id) {
+      playRequestRef.current = null;
       if (audioPlayerRef.current) {
         audioPlayerRef.current.pause();
         audioPlayerRef.current = null;
@@ -367,78 +369,49 @@ export const AdminBibleManagementView: React.FC<AdminBibleManagementViewProps> =
 
     setPlayingRecId(rec.id);
 
-    // 1. IndexedDB에 영구 보관된 녹음 MP3 복원
-    let streamUrl = rec.audioBlobUrl;
-    try {
-      const storedBlob = await getAudioFromStorage(rec.id);
-      if (storedBlob && storedBlob.size > 0) {
-        streamUrl = URL.createObjectURL(storedBlob);
-      }
-    } catch (e) {}
+    playRequestRef.current = rec.id;
 
-    // 2. 음원 URL이 있는 경우 Audio 객체로 실제 고음질 MP3 음성 재생
-    if (streamUrl) {
-      const audio = new Audio(streamUrl);
-      audioPlayerRef.current = audio;
-      audio.onended = () => {
-        setPlayingRecId(null);
-        audioPlayerRef.current = null;
-      };
-      audio.onerror = () => {
-        console.warn('Audio play error, falling back to TTS', rec);
-        playTtsFallback(rec);
-      };
-      audio.play().catch((err) => {
-        console.warn('Audio play catch, falling back to TTS', err);
-        playTtsFallback(rec);
-      });
-    } else {
-      // 3. 녹음 파일이 없는 초기 샘플의 경우 성경 본문 낭독 음성으로 출력
-      playTtsFallback(rec);
+    // 이 기기 → 구글 드라이브 순서로 실제 녹음을 찾음 (없으면 기계 음성으로 대신하지 않고 이유를 알림)
+    const blob = await loadRecordingAudio(rec);
+    if (playRequestRef.current !== rec.id) return;
+    if (!blob) {
+      setPlayingRecId(null);
+      alert(AUDIO_MISSING_MESSAGE);
+      return;
     }
-  };
-
-  const playTtsFallback = (rec: MemberRecordingItem) => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const text = rec.passageSnippet || `${rec.verseRef} 말씀 낭독입니다.`;
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'ko-KR';
-      utterance.rate = 0.95;
-      utterance.onend = () => {
-        setPlayingRecId(null);
-      };
-      utterance.onerror = () => {
-        setPlayingRecId(null);
-      };
-      window.speechSynthesis.speak(utterance);
-    } else {
-      setTimeout(() => setPlayingRecId(null), 3000);
-    }
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audioPlayerRef.current = audio;
+    audio.onended = () => {
+      URL.revokeObjectURL(url);
+      setPlayingRecId(null);
+      audioPlayerRef.current = null;
+    };
+    audio.play().catch((err) => {
+      if (err?.name === 'AbortError') return;
+      setPlayingRecId(null);
+      alert(describePlayError(err));
+    });
   };
 
   const handleDownloadRec = async (rec: MemberRecordingItem) => {
-    let blob: Blob | null = null;
-    try {
-      blob = await getAudioFromStorage(rec.id);
-    } catch (e) {}
-
-    const url = blob ? URL.createObjectURL(blob) : rec.audioBlobUrl;
-    if (url) {
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${rec.verseRef || rec.title}.mp3`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-    } else {
-      alert('저장된 녹음 음원 파일이 없습니다.');
+    const blob = await loadRecordingAudio(rec);
+    if (!blob) {
+      alert(AUDIO_MISSING_MESSAGE);
+      return;
     }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${rec.verseRef || rec.title}.mp3`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   };
 
   // 탭 이동 또는 언마운트 시 오디오 재생 즉시 중단
   useEffect(() => {
     return () => {
+      playRequestRef.current = null;
       if (audioPlayerRef.current) {
         audioPlayerRef.current.pause();
         audioPlayerRef.current = null;

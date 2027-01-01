@@ -10,6 +10,9 @@ import { markChapterRangeCompleted, addTodayReadChapter, getTodayDateString } fr
 import { AudioShareModal, AudioShareData } from './AudioShareModal';
 import { convertBlobToMp3 } from '../utils/audioToMp3';
 import { saveAudioToStorage } from '../utils/audioStorage';
+import { describePlayError } from '../services/recordingAudioService';
+import { setRecordingBusy } from '../utils/recordingGuard';
+import { describeMicError, MIN_AUDIO_BYTES, NO_SOUND_MESSAGE } from '../utils/micSupport';
 
 interface AudioRecordingModalProps {
   isOpen: boolean;
@@ -52,6 +55,7 @@ export const AudioRecordingModal: React.FC<AudioRecordingModalProps> = ({
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioElementRef = useRef<HTMLAudioElement | null>(null);
   const timerRef = useRef<number | null>(null);
+  const savingRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) {
@@ -85,7 +89,20 @@ export const AudioRecordingModal: React.FC<AudioRecordingModalProps> = ({
     };
   }, [recordedUrl]);
 
+  // 저장 전 녹음이 있으면 자동 업데이트 새로고침을 막음
+  const hasUnsaved = isOpen && (isRecording || hasRecorded) && !savedSuccess;
+  useEffect(() => {
+    setRecordingBusy('quick-record', hasUnsaved);
+    return () => setRecordingBusy('quick-record', false);
+  }, [hasUnsaved]);
+
   if (!isOpen) return null;
+
+  const requestClose = () => {
+    if (savingRef.current) return;
+    if (hasUnsaved && !window.confirm('저장하지 않은 녹음이 있습니다. 닫으면 녹음한 소리가 사라집니다.\n\n저장하지 않고 닫을까요?')) return;
+    onClose();
+  };
 
   // Real Microphone Audio Recording (고음질 128kbps MP3 + 음성 피크 정규화 + 잡음/찌그러짐 완전 제거)
   const startRecording = async () => {
@@ -148,13 +165,10 @@ export const AudioRecordingModal: React.FC<AudioRecordingModalProps> = ({
         setRecordedSeconds((prev) => prev + 1);
       }, 1000);
     } catch (err) {
-      console.warn('Microphone permission not granted, falling back to simulated timer', err);
-      setIsRecording(true);
-      setRecordedSeconds(0);
-      setHasRecorded(false);
-      timerRef.current = window.setInterval(() => {
-        setRecordedSeconds((prev) => prev + 1);
-      }, 1000);
+      console.warn('Microphone not available', err);
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+      alert(describeMicError(err));
     }
   };
 
@@ -209,12 +223,13 @@ export const AudioRecordingModal: React.FC<AudioRecordingModalProps> = ({
         const audio = new Audio(recordedUrl);
         audioElementRef.current = audio;
         audio.onended = () => setIsPlaying(false);
-        audio.onerror = () => setIsPlaying(false);
-        audio.play().catch(() => setIsPlaying(false));
+        audio.play().catch((err) => {
+          setIsPlaying(false);
+          if (err?.name !== 'AbortError') alert(describePlayError(err));
+        });
         setIsPlaying(true);
       } else {
-        setIsPlaying(true);
-        setTimeout(() => setIsPlaying(false), (recordedSeconds || 3) * 1000);
+        alert('녹음을 준비하고 있습니다. 잠시 후 다시 눌러 주세요.');
       }
     }
   };
@@ -226,6 +241,16 @@ export const AudioRecordingModal: React.FC<AudioRecordingModalProps> = ({
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    try {
+      await saveRecording();
+    } finally {
+      savingRef.current = false;
+    }
+  };
+
+  const saveRecording = async () => {
     let finalBlob: Blob | null = recordedBlob;
     if (isRecording) {
       finalBlob = await stopRecording();
@@ -237,24 +262,28 @@ export const AudioRecordingModal: React.FC<AudioRecordingModalProps> = ({
       }
     }
 
+    if (!finalBlob || finalBlob.size < MIN_AUDIO_BYTES) {
+      alert(NO_SOUND_MESSAGE);
+      return;
+    }
+
     const fileName = `${chapterRangeText}.mp3`;
     const audioFile = finalBlob ? new File([finalBlob], fileName, { type: 'audio/mp3' }) : null;
     const finalUrl = finalBlob ? URL.createObjectURL(finalBlob) : recordedUrl;
 
     const recId = `rec-${Date.now()}`;
+    const savedOnDevice = await saveAudioToStorage(recId, finalBlob);
+    if (!savedOnDevice) {
+      alert('이 기기의 저장 공간이 부족해 녹음을 보관하지 못했습니다. 이어서 나오는 공유 창에서 파일을 꼭 다운로드해 주세요.');
+    }
     const newRec: UserRecording = {
       id: recId,
       title: `${chapterRangeText} 낭독 녹음`,
       verseRef: chapterRangeText,
       duration: formatTime(recordedSeconds || 15),
       date: getTodayDateString().replace(/-/g, '.'),
-      audioBlobUrl: finalUrl || undefined,
+      audioBlobUrl: savedOnDevice ? undefined : finalUrl || undefined,
     };
-
-    // 영구 재생을 위해 IndexedDB에 MP3 저장
-    if (finalBlob) {
-      saveAudioToStorage(recId, finalBlob).catch(() => {});
-    }
 
     onSaveRecording(newRec);
 
@@ -295,6 +324,7 @@ export const AudioRecordingModal: React.FC<AudioRecordingModalProps> = ({
 
     setSavedSuccess(true);
     setShareData({
+      recordingId: recId,
       title: newRec.title,
       verseRef: chapterRangeText,
       duration: newRec.duration,
@@ -311,7 +341,7 @@ export const AudioRecordingModal: React.FC<AudioRecordingModalProps> = ({
     <div
       className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) requestClose();
       }}
     >
       <div className="w-full max-w-[390px] bg-white rounded-3xl shadow-2xl p-6 border border-slate-100 text-slate-800 animate-in zoom-in-95 duration-200">
@@ -322,7 +352,7 @@ export const AudioRecordingModal: React.FC<AudioRecordingModalProps> = ({
             <h3 className="text-base font-bold text-slate-900">말씀 낭독 녹음실</h3>
           </div>
           <button
-            onClick={onClose}
+            onClick={requestClose}
             className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -507,7 +537,7 @@ export const AudioRecordingModal: React.FC<AudioRecordingModalProps> = ({
 
         {/* Footer info */}
         <p className="text-center text-[11px] text-slate-400 mt-2">
-          녹음된 음성은 계정 클라우드에 자동 동기화되어 언제든 다시 들을 수 있습니다.
+          녹음은 이 기기에 보관되고, 구글 드라이브에는 10일 동안 보관됩니다.
         </p>
       </div>
 
