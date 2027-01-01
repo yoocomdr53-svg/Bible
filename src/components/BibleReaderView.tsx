@@ -46,7 +46,7 @@ import {
 import { convertBlobToMp3 } from '../utils/audioToMp3';
 import { saveAudioToStorage, getAudioFromStorage } from '../utils/audioStorage';
 import { loadMyDriveAudio, describePlayError } from '../services/recordingAudioService';
-import { setRecordingBusy } from '../utils/recordingGuard';
+import { setRecordingBusy, LEAVE_REQUEST_EVENT } from '../utils/recordingGuard';
 import { describeMicError, MIN_AUDIO_BYTES, NO_SOUND_MESSAGE } from '../utils/micSupport';
 import {
   loadBibleChapterVerses,
@@ -1674,6 +1674,17 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
       setIsRecordingMode(false);
     }
   };
+
+  // 하단 메뉴로 나가려 할 때도 저장할지 물어봄
+  useEffect(() => {
+    const onLeaveRequest = async () => {
+      if (savingRef.current || !hasUnsavedRecording) return;
+      if (isRecordingNow) await handleToggleRecord();
+      setShowLeaveConfirm(true);
+    };
+    window.addEventListener(LEAVE_REQUEST_EVENT, onLeaveRequest);
+    return () => window.removeEventListener(LEAVE_REQUEST_EVENT, onLeaveRequest);
+  });
 
   // 저장하지 않고 나가기
   const discardRecordingAndLeave = () => {

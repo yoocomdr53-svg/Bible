@@ -27,6 +27,15 @@ export function isRecordingBusy(): boolean {
   return busyKeys.size > 0;
 }
 
+export const LEAVE_REQUEST_EVENT = 'superbible_recording_leave_request';
+
+/** 하단 메뉴 등으로 나가려 할 때: 저장 안 한 녹음이 있으면 녹음 화면에 확인 창을 띄우고 false */
+export function canLeaveRecording(): boolean {
+  if (!isRecordingBusy()) return true;
+  window.dispatchEvent(new CustomEvent(LEAVE_REQUEST_EVENT));
+  return false;
+}
+
 /** 녹음 작업이 없으면 바로, 있으면 끝난 뒤에 새로고침 */
 export function reloadWhenIdle(): void {
   if (isRecordingBusy()) {

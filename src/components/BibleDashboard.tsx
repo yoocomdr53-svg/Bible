@@ -31,6 +31,7 @@ import {
   getTodayDateString,
 } from '../data/bibleData';
 import { BibleReaderView } from './BibleReaderView';
+import { canLeaveRecording } from '../utils/recordingGuard';
 import { StatsView } from './StatsView';
 import { RevelationReadingCard } from './RevelationReadingCard';
 import { BibleSearchView } from './BibleSearchView';
@@ -820,7 +821,9 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
                 <button
                   key={key}
                   type="button"
-                  onClick={onClick}
+                  onClick={() => {
+                    if (canLeaveRecording()) onClick();
+                  }}
                   aria-label={label}
                   aria-current={on ? 'page' : undefined}
                   className={`group flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 transition-all cursor-pointer min-w-0 ${
