@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   LogOut,
   Search,
@@ -32,6 +32,9 @@ import {
 } from '../data/bibleData';
 import { BibleReaderView } from './BibleReaderView';
 import { canLeaveRecording } from '../utils/recordingGuard';
+import { BibleRecordCard } from './BibleRecordCard';
+import { getNextBibleRecording } from '../services/recordingTrackService';
+import { getRevLog, getRevPlan, getRevSettings, REV_BOOK } from '../services/revelationService';
 import { StatsView } from './StatsView';
 import { RevelationReadingCard } from './RevelationReadingCard';
 import { BibleSearchView } from './BibleSearchView';
@@ -253,9 +256,24 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
       challengeBook: challengeSelectedBook,
     });
     setReaderLocation({ book, chapter: ch, verse: v });
+    setOpenInRecordingMode(false);
     setActiveTab('bible');
     setBibleSubView('reader');
   };
+
+  // 녹음 시작: 성경과 요한계시록은 각각 따로 이어짐
+  const startRecording = (book: string, chapter: number) => {
+    navigateToPortion(book, chapter);
+    setOpenInRecordingMode(true);
+  };
+  const startBibleRecording = () => {
+    const next = getNextBibleRecording(user?.email);
+    startRecording(next.book, next.chapter);
+  };
+  const revNextRef = useRef<number | null>(null); // 계시록 화면에 표시된 다음 장 (다른 기기 기록 포함)
+  const startRevRecording = () =>
+    startRecording(REV_BOOK, revNextRef.current || getRevPlan(getRevLog(user?.email), getRevSettings(user?.email).section).start);
+  const onRevScreen = activeTab === 'home' && homeSub === 'revManage';
 
   return (
     <div
@@ -351,15 +369,12 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
           <div className="px-4 py-3 space-y-3.5">
             {homeSub === 'bibleManage' ? (
               <>
+                <BibleRecordCard email={user?.email} onRecord={(r) => startRecording(r.book, r.chapter)} />
                 <StatsView
                   user={user}
                   recordings={recordings}
                   onDeleteRecording={onDeleteRecording}
-                  onNavigateToRecord={() => {
-                    setOpenInRecordingMode(true);
-                    setBibleSubView('reader');
-                    setActiveTab('bible');
-                  }}
+                  onNavigateToRecord={startBibleRecording}
                   isEmbedded={true}
                   section="progress"
                 />
@@ -368,10 +383,8 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
             ) : (
               <RevelationReadingCard
                 userEmail={user?.email}
-                onReadChapter={(ch) => {
-                  setOpenInRecordingMode(true);
-                  navigateToPortion('요한계시록', ch);
-                }}
+                onReadChapter={(ch) => startRecording(REV_BOOK, ch)}
+                onNextChapter={(ch) => (revNextRef.current = ch)}
                 inline
               />
             )}
@@ -482,11 +495,7 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
               user={user}
               recordings={recordings}
               onDeleteRecording={onDeleteRecording}
-              onNavigateToRecord={() => {
-                setOpenInRecordingMode(true);
-                setBibleSubView('reader');
-                setActiveTab('bible');
-              }}
+              onNavigateToRecord={startBibleRecording}
               isEmbedded={true}
               section="daily"
             />
@@ -785,18 +794,14 @@ export const BibleDashboard: React.FC<BibleDashboardProps> = ({
           <div className="relative">
             <button
               type="button"
-              onClick={() => {
-                setOpenInRecordingMode(true);
-                setBibleSubView('reader');
-                setActiveTab('bible');
-              }}
-              aria-label="빠른 음성 낭독녹음 시작"
-              className="w-13 h-13 p-3.5 rounded-full bg-[#0083e3] hover:bg-blue-600 active:scale-90 text-white shadow-xl flex items-center justify-center transition-all cursor-pointer"
+              onClick={onRevScreen ? startRevRecording : startBibleRecording}
+              aria-label={onRevScreen ? '요한계시록 낭독 녹음 시작' : '빠른 음성 낭독녹음 시작'}
+              className={`w-13 h-13 p-3.5 rounded-full ${onRevScreen ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-[#0083e3] hover:bg-blue-600'} active:scale-90 text-white shadow-xl flex items-center justify-center transition-all cursor-pointer`}
             >
               <Mic className="w-6 h-6" />
             </button>
-            <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center shadow-xs">
-              N
+            <span className="absolute -top-1.5 -right-1.5 h-[18px] px-1.5 bg-red-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center shadow-xs pointer-events-none">
+              {onRevScreen ? '계시록' : '성경'}
             </span>
           </div>
         </aside>

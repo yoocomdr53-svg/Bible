@@ -28,6 +28,8 @@ interface Props {
   userEmail?: string;
   /** 해당 장을 낭독(녹음) 화면으로 연다 */
   onReadChapter: (chapter: number) => void;
+  /** 다음에 낭독할 장이 정해질 때마다 알림 (떠 있는 마이크 버튼용) */
+  onNextChapter?: (chapter: number) => void;
   /** true = 상세 내용(구간·장별 현황·읽음 체크·초기화)을 팝업 대신 카드 밑에 펼쳐서 표시 */
   inline?: boolean;
 }
@@ -62,7 +64,7 @@ const BulletRow: React.FC<{ label: string; read: number; goal: number; pace?: nu
           style={{ width: `${width}%` }}
         >
           {/* 목표를 넘기면 숫자를 목표선 왼쪽에 둬 겹치지 않게 함 */}
-          {inside && <span className="pr-2 text-[13px] font-extrabold text-[#0d1530] tabular-nums" style={width > GOAL_AT ? { marginRight: `${((width - GOAL_AT) / width) * 100}%` } : undefined}>{percent > 999 ? '999%+' : `${percent}%`}</span>}
+          {inside && <span className="pr-2 text-[13px] font-extrabold text-[#0d1530] tabular-nums" style={width > GOAL_AT ? { marginRight: `${((width - GOAL_AT) / width) * 100}%` } : undefined}>{percent.toLocaleString()}%</span>}
         </span>
         {!inside && (
           <span className="absolute top-1/2 -translate-y-1/2 text-[13px] font-bold text-white tabular-nums" style={{ left: `calc(${width}% + 8px)` }}>
@@ -119,7 +121,7 @@ const PeriodBullets: React.FC<{ stats: { day: RevPeriodStats; week: RevPeriodSta
   );
 };
 
-export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapter, inline = false }) => {
+export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapter, onNextChapter, inline = false }) => {
   const [stats, setStats] = useState(() => getMyRevStats(userEmail));
   const [open, setOpen] = useState(false);
   const [checkDay, setCheckDay] = useState<'today' | 'yesterday'>('today');
@@ -173,6 +175,9 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
   const sec = REV_SECTIONS[stats.settings.section];
   const plan = getRevPlan(allEntries, stats.settings.section);
   const next = plan.start;
+  useEffect(() => {
+    onNextChapter?.(next);
+  }, [next]); // eslint-disable-line react-hooks/exhaustive-deps
   const planLabel = plan.start === plan.end ? `${plan.start}장` : `${plan.start}–${plan.end}장`;
   const planHint = (() => {
     if (!plan.lastDate) return sheetChecked ? '아직 기록이 없어 처음부터 시작합니다' : '낭독 기록을 확인하고 있습니다…';

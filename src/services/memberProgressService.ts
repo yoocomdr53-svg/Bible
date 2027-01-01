@@ -120,12 +120,13 @@ export async function syncMyDetailedProgress(): Promise<void> {
     if (!res.success) return; // 통신 실패 시 덮어쓰지 않음
     const row = Array.isArray(res.data?.rows) ? res.data.rows[0] : null;
     const sheetCode = row && String(row['설명'] || '').startsWith('v1:') ? String(row['설명']) : '';
-    const sheet = decodeProgress(sheetCode);
     let baseCode = '';
     try {
       baseCode = localStorage.getItem(`${BASE_KEY}_${email}`) || '';
     } catch {}
     const base = decodeProgress(baseCode);
+    // 시트에 내 줄이 없거나 내용이 비었으면 '모두 해제'가 아니라 '바뀐 것 없음'으로 봄 (진도가 통째로 지워지는 것 방지)
+    const sheet = sheetCode ? decodeProgress(sheetCode) : base;
     const local = localDoneChapters(email);
 
     const merged = new Set<string>();

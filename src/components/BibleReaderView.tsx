@@ -46,6 +46,7 @@ import {
 import { convertBlobToMp3 } from '../utils/audioToMp3';
 import { saveAudioToStorage, getAudioFromStorage } from '../utils/audioStorage';
 import { loadMyDriveAudio, describePlayError } from '../services/recordingAudioService';
+import { nextInTrack, rememberBibleRecording } from '../services/recordingTrackService';
 import { setRecordingBusy, LEAVE_REQUEST_EVENT } from '../utils/recordingGuard';
 import { describeMicError, MIN_AUDIO_BYTES, NO_SOUND_MESSAGE } from '../utils/micSupport';
 import {
@@ -643,6 +644,7 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
   const [isSavingRecording, setIsSavingRecording] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const savingRef = useRef(false);
+  const justSavedRef = useRef(false); // 방금 저장해서 뜬 공유 창인지 (녹음 중에 연 공유 창과 구분)
 
   useEffect(() => {
     setRecordingBusy('reader', hasUnsavedRecording || isSavingRecording);
@@ -1605,6 +1607,7 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
       role: 'admin',
     } as any);
     addMemberRecordingToAdmin(effectiveSession, newRecItem);
+    rememberBibleRecording({ book: selectedBook, chapter: maxCh }, effectiveSession.email);
 
     // 3. 관리자 회원_낭독진도 명부 및 구글 스프레드시트에 즉시 낭독진도 실시간 동기화
     updateMemberReadingProgress(effectiveSession.email, selectedBook, maxCh, chapterCount);
@@ -1643,6 +1646,7 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
     }
 
     // Open Share Modal immediately for seamless Telegram / Team 과제제출방 sharing
+    justSavedRef.current = true;
     setActiveShareData({
       recordingId: recId,
       title: newRecItem.title,
@@ -2143,7 +2147,13 @@ export const BibleReaderView: React.FC<BibleReaderViewProps> = ({
           isOpen={activeShareData !== null}
           onClose={() => {
             setActiveShareData(null);
-            setIsRecordingMode(false);
+            if (!justSavedRef.current) return;
+            justSavedRef.current = false;
+            // 저장을 마치면 이어서 녹음할 다음 장을 바로 보여 줌
+            const next = nextInTrack({ book: selectedBook, chapter: Math.max(recordStartChapter, recordEndChapter) });
+            setRecordDurationSec(0);
+            setRecordedVerses([]);
+            handleSelectLocation(next.book, next.chapter, 1);
           }}
           data={activeShareData}
           userName={getActiveSession()?.name || '로고스 관리자'}

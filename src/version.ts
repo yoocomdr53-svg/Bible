@@ -2,7 +2,7 @@
 // Single source of truth for SuperBible app name and incremental versioning
 
 export const APP_NAME = 'SuperBible';
-export const APP_VERSION = '3.1.1';
+export const APP_VERSION = '3.1.2';
 export const APP_BUILD_DATE = '2027-01-01';
 export const APP_FULL_TITLE = `${APP_NAME} ${APP_VERSION}`;
 export const APP_SUBTITLE = '스마트 성경 통독 & 말씀 낭독 녹음 시스템';
@@ -15,6 +15,16 @@ export interface AppReleaseInfo {
 }
 
 export const APP_RELEASE_HISTORY: AppReleaseInfo[] = [
+  {
+    version: 'Ver 3.1.2',
+    name: 'SuperBible',
+    releaseDate: '2027.01.01',
+    changes: [
+      '녹음: 성경(창세기 1장부터)과 요한계시록(1–11장 → 12–22장)을 따로 나눠, 각각 마지막으로 녹음한 다음 장부터 시작',
+      '녹음: 저장을 마치면 다음 장을 바로 보여 주고, 뒤로 가면 원래 관리 화면으로 돌아감',
+      '진도: 구글 시트에서 진도 줄을 찾지 못할 때 이 기기 진도가 지워지던 문제 수정',
+    ],
+  },
   {
     version: 'Ver 3.1.1',
     name: 'SuperBible',
