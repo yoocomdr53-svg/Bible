@@ -635,6 +635,7 @@ export const CURRENT_READING_BOOK_KEY = 'superbible_current_reading_book';
 export const CURRENT_READING_CHAPTER_KEY = 'superbible_current_reading_chapter';
 export const IN_PROGRESS_CHAPTERS_KEY = 'superbible_reading_in_progress_v1';
 export const TODAY_READ_STORAGE_KEY = 'superbible_today_read_data_v4';
+export const READ_LOG_KEY = 'superbible_read_log_v1'; // 날짜별 읽은 장 { 'YYYY-MM-DD': ['책-장'] }
 
 // 사용자별 로컬스토리지 키 생성 (로그인된 사용자 간 데이터 혼선 원천 차단)
 export function getUserScopeKey(baseKey: string, specificUserEmail?: string): string {
@@ -703,6 +704,13 @@ export function addTodayReadChapter(book: string, chapter: number): number {
     };
     const key = getUserScopeKey(TODAY_READ_STORAGE_KEY);
     localStorage.setItem(key, JSON.stringify(data));
+    // 통독 캘린더에서 지난 날짜도 볼 수 있게 날짜별로 남김
+    try {
+      const logKey = getUserScopeKey(READ_LOG_KEY);
+      const log = JSON.parse(localStorage.getItem(logKey) || '{}');
+      log[today] = data.chapters;
+      localStorage.setItem(logKey, JSON.stringify(log));
+    } catch {}
     window.dispatchEvent(
       new CustomEvent('superbible_today_read_changed', {
         detail: { count: set.size, chapters: data.chapters },

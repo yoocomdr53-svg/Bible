@@ -25,6 +25,8 @@ import {
   getCompletedChapters,
   getTodayReadCount,
 } from '../data/bibleData';
+import { countReadDaysThisMonth, getReadingByDate } from '../services/readingLogService';
+import { ReadingCalendar } from './ReadingCalendar';
 import { AudioShareModal, AudioShareData } from './AudioShareModal';
 import { getUserRecordings, deleteUserRecordingFromStore } from '../services/authService';
 import { getUserScopeKey } from '../data/bibleData';
@@ -165,7 +167,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   const attendanceMonthTag = `${_ymNow.getFullYear()}-${String(_ymNow.getMonth() + 1).padStart(2, '0')}`;
   const legacyAttendanceKey = getUserScopeKey('superbible_attendance_days_v5', user?.email);
   const attendanceStorageKey = `${getUserScopeKey('superbible_attendance_days_v6', user?.email)}_${attendanceMonthTag}`;
-  const [attendedDays, setAttendedDays] = useState<number[]>(() => {
+  const [, setAttendedDays] = useState<number[]>(() => {
     const today = new Date().getDate();
     try {
       const saved = localStorage.getItem(attendanceStorageKey);
@@ -459,7 +461,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
   // Monthly attendance days count
   const daysInCurrentMonth = new Date(currentYearNum, currentMonthNum, 0).getDate();
-  const currentMonthAttendedCount = attendedDays.filter((d) => d <= daysInCurrentMonth).length;
+  // 통독 캘린더와 같은 기준: 접속한 날이 아니라 실제로 읽은 날
+  const currentMonthAttendedCount = countReadDaysThisMonth(getReadingByDate(allRecordings, user?.email));
   const monthlyAttendanceRate = Math.min(
     100,
     Math.round((currentMonthAttendedCount / Math.max(1, now.getDate())) * 100)
@@ -1175,73 +1178,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
       </>)}
 
       {(section === 'all' || section === 'activity' || section === 'daily') && (<>
-      {/* 3. 일일 통독 현황 (사용자 실제 접속 및 낭독한 날짜 표시) */}
-      <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-100 shadow-soft space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-slate-500" />
-            <h3 className="text-xs sm:text-sm font-black text-slate-800">
-              {currentMonthNum}월 일일 통독 현황
-            </h3>
-          </div>
-          <span className="text-xs text-emerald-600 font-black flex items-center gap-1">
-            <span>{attendedDays.length}일 통독 달성</span>
-            <span>💐</span>
-          </span>
-        </div>
-
-        {/* Weekday headers: 일 월 화 수 목 금 토 */}
-        <div className="grid grid-cols-7 gap-2 text-center text-xs">
-          {weekDays.map((w, idx) => (
-            <span
-              key={w}
-              className={`text-[11px] font-bold ${
-                idx === 0 ? 'text-rose-500' : idx === 6 ? 'text-blue-500' : 'text-slate-400'
-              }`}
-            >
-              {w}
-            </span>
-          ))}
-
-          {/* 이번 달 달력: 1일의 요일에 맞춰 빈칸을 두고, 통독한 날은 파란 칸 + 초록 점 */}
-          {Array.from({ length: new Date(now.getFullYear(), now.getMonth(), 1).getDay() }).map((_, i) => (
-            <div key={`blank-${i}`} />
-          ))}
-          {Array.from({ length: daysInCurrentMonth }, (_, i) => i + 1).map((day) => {
-            const attended = attendedDays.includes(day);
-            const isToday = day === now.getDate();
-            const isFuture = day > now.getDate();
-            return (
-              <div
-                key={day}
-                onClick={() => {
-                  if (!attended) return;
-                  setToastMsg(`${currentMonthNum}월 ${day}일: 말씀 통독 & 묵상 출석 완료 ✨`);
-                  setTimeout(() => setToastMsg(null), 2500);
-                }}
-                className={`py-1.5 rounded-2xl flex flex-col items-center justify-center relative transition ${
-                  attended
-                    ? 'bg-blue-50/90 border border-blue-200/80 text-[#0083e3] font-black cursor-pointer active:scale-95 hover:bg-blue-100/60 shadow-2xs'
-                    : isToday
-                    ? 'border border-blue-300 text-slate-700 font-bold'
-                    : isFuture
-                    ? 'text-slate-300 font-medium'
-                    : 'text-slate-500 font-medium'
-                }`}
-              >
-                <span className="text-[12px]">{day}</span>
-                <span className={`w-1.5 h-1.5 rounded-full mt-1 ${attended ? 'bg-emerald-500 shadow-xs' : 'bg-transparent'}`} />
-              </div>
-            );
-          })}
-        </div>
-
-        {toastMsg && (
-          <div className="p-2 bg-emerald-50 border border-emerald-200 rounded-xl text-center text-xs text-emerald-800 font-bold animate-in fade-in">
-            {toastMsg}
-          </div>
-        )}
-      </div>
+      {/* 3. 통독 캘린더 (날짜별로 읽은 장) */}
+      <ReadingCalendar email={user?.email} recordings={allRecordings} onRecord={onNavigateToRecord} />
 
       </>)}
 

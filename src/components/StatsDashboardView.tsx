@@ -13,7 +13,8 @@ import {
   Users,
   UserX,
 } from 'lucide-react';
-import { BIBLE_BOOKS, getUserScopeKey } from '../data/bibleData';
+import { BIBLE_BOOKS } from '../data/bibleData';
+import { countReadDaysThisMonth, getReadingByDate, getReadingStreak } from '../services/readingLogService';
 import { User } from '../types';
 import { getOrSyncAdminMembers, getUserRecordings } from '../services/authService';
 import { pullMembersFromGoogleSheet } from '../services/googleSheetsSync';
@@ -224,14 +225,10 @@ export function StatsDashboardView({ user }: { user: User }) {
     const nx = nextChapterFromDone(myDone);
     const sorted = [...rows].sort((a, b) => b.done - a.done);
     const rank = sorted.findIndex((r) => r.email === me) + 1;
-    let attendance = 0;
-    try {
-      const d = new Date();
-      const tag = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const raw = localStorage.getItem(`${getUserScopeKey('superbible_attendance_days_v6', me)}_${tag}`);
-      const arr = raw ? JSON.parse(raw) : [];
-      attendance = Array.isArray(arr) ? arr.length : 0;
-    } catch {}
+    // 통독 캘린더와 같은 기준: 접속한 날이 아니라 실제로 읽은 날
+    const byDate = getReadingByDate(getUserRecordings(me), me);
+    const attendance = countReadDaysThisMonth(byDate);
+    const streak = getReadingStreak(byDate);
     const recs = (() => {
       try {
         return getUserRecordings(me).length;
@@ -239,7 +236,7 @@ export function StatsDashboardView({ user }: { user: User }) {
         return 0;
       }
     })();
-    return { ot, nt, groups, booksDone, nx, rank, total: sorted.length, attendance, recs };
+    return { ot, nt, groups, booksDone, nx, rank, total: sorted.length, attendance, streak, recs };
   }, [myDone, rows, me]);
 
   /* ── 전체 회원 통계 ── */
@@ -393,7 +390,7 @@ export function StatsDashboardView({ user }: { user: User }) {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <Tile icon={<BookOpen className="w-4 h-4" />} label="구약" value={my.ot.n} unit={`/ ${OT_TOTAL}장`} sub={`${pctText(my.ot.n, OT_TOTAL)}% 완독`} />
               <Tile icon={<BookOpen className="w-4 h-4" />} label="신약" value={my.nt.n} unit={`/ ${NT_TOTAL}장`} sub={`${pctText(my.nt.n, NT_TOTAL)}% 완독`} tone="violet" />
-              <Tile icon={<CalendarCheck className="w-4 h-4" />} label="이번 달 통독일" value={my.attendance} unit="일" sub={`연속 ${user.consecutiveDays || 0}일`} tone="emerald" />
+              <Tile icon={<CalendarCheck className="w-4 h-4" />} label="이번 달 통독일" value={my.attendance} unit="일" sub={`연속 ${my.streak}일`} tone="emerald" />
               <Tile
                 icon={<Crown className="w-4 h-4" />}
                 label="회원 중 순위"

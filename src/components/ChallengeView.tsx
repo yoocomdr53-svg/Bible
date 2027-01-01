@@ -32,6 +32,8 @@ import {
   setChapterInProgress,
 } from '../data/bibleData';
 import { ReadingDayPlan, User } from '../types';
+import { ReadingCalendar } from './ReadingCalendar';
+import { getUserRecordings } from '../services/authService';
 import { AppInstallModal } from './AppInstallModal';
 import { APP_NAME, APP_VERSION } from '../version';
 import { syncMyDetailedProgress } from '../services/memberProgressService';
@@ -2814,12 +2816,8 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
 
             {/* Tab 2: 출석 현황 */}
             {planTab === 'attendance' && (
-              <div className="p-6 text-center text-slate-500 text-xs">
-                <p className="font-bold text-slate-800 text-sm mb-1">성경 통독 출석부</p>
-                <p>매일 성경 말씀을 낭독하고 출석 도장을 모아보세요.</p>
-                <div className="mt-4 p-4 bg-blue-50/60 rounded-xl border border-blue-100 text-blue-800 text-xs font-semibold">
-                  이번 달 총 출석일수: 14일 달성 🔥
-                </div>
+              <div className="p-3">
+                <ReadingCalendar email={user?.email} recordings={getUserRecordings(user?.email)} />
               </div>
             )}
           </div>
