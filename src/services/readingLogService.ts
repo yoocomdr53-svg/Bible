@@ -1,6 +1,6 @@
 // 날짜별로 읽은 장 모으기 (통독 캘린더·통계 공용)
 // 낭독 녹음 + 완독 체크 + 계시록 낭독 기록을 날짜별로 합침. 같은 날 같은 장은 한 번만 셈.
-import { BIBLE_BOOKS, getTodayDateString, getTodayReadChapters, getUserScopeKey, READ_LOG_KEY } from '../data/bibleData';
+import { BIBLE_BOOKS, getTodayDateString, getReadCleared, getTodayReadChapters, getUserScopeKey, isReadCleared, READ_LOG_KEY } from '../data/bibleData';
 import { getRevLog, REV_BOOK, toDateStr } from './revelationService';
 
 export type ReadingByDate = Map<string, Set<string>>; // 'YYYY-MM-DD' → '책-장'
@@ -14,11 +14,15 @@ function chaptersOf(verseRef: string): string[] {
   return Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => `${m[1]}-${a + i}`);
 }
 
+/** 녹음 번호(rec-<시각>)에서 녹음한 시각 */
+export const recordedAt = (id?: string): number => Number(String(id || '').replace(/^rec-/, '')) || 0;
+
 export function getReadingByDate(
-  recordings: { verseRef?: string; title?: string; date?: string }[],
+  recordings: { id?: string; verseRef?: string; title?: string; date?: string }[],
   email?: string
 ): ReadingByDate {
   const map: ReadingByDate = new Map();
+  const cleared = getReadCleared(email);
   const add = (d: string, key: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
     if (!map.has(d)) map.set(d, new Set());
@@ -26,14 +30,18 @@ export function getReadingByDate(
   };
   recordings.forEach((r) => {
     const d = String(r.date || '').slice(0, 10).replace(/\./g, '-');
-    chaptersOf(r.verseRef || r.title || '').forEach((k) => add(d, k));
+    const at = recordedAt(r.id);
+    chaptersOf(r.verseRef || r.title || '').forEach((k) => !isReadCleared(cleared, k, at, d) && add(d, k));
   });
   try {
     const log = JSON.parse(localStorage.getItem(getUserScopeKey(READ_LOG_KEY, email)) || '{}');
     Object.entries(log).forEach(([d, keys]) => Array.isArray(keys) && keys.forEach((k) => add(d, String(k))));
   } catch {}
   getTodayReadChapters().forEach((k) => add(getTodayDateString(), k));
-  getRevLog(email).forEach((e) => add(e.d, `${REV_BOOK}-${e.ch}`));
+  getRevLog(email).forEach((e) => {
+    const k = `${REV_BOOK}-${e.ch}`;
+    if (!isReadCleared(cleared, k, e.t || 0, e.d)) add(e.d, k);
+  });
   return map;
 }
 

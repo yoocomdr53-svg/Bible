@@ -5,6 +5,7 @@ import {
   REV_PERIOD_LABEL,
   REV_CHANGED_EVENT,
   RevPeriodStats,
+  RevDailySummary,
   RevSectionId,
   getMyRevStats,
   saveRevSettings,
@@ -31,31 +32,89 @@ interface Props {
   inline?: boolean;
 }
 
-function barColor(p: number): string {
-  if (p >= 100) return 'bg-emerald-500';
-  if (p >= 60) return 'bg-[#0083e3]';
-  if (p >= 30) return 'bg-amber-500';
-  return 'bg-rose-400';
-}
+/** 불릿 차트: 막대 = 읽은 양, 흰 세로선 = 목표, 밝은 바탕 = 오늘까지 읽었어야 할 양 */
+const GOAL_AT = 84; // 목표선 위치(%). 오른쪽 여백은 목표를 넘겨 읽은 만큼 막대가 나아갈 자리
 
-const ProgressRow: React.FC<{ s: RevPeriodStats; compact?: boolean }> = ({ s, compact }) => {
-  const behind = s.period !== 'day' && s.read < s.goalSoFar;
+const BulletRow: React.FC<{ label: string; read: number; goal: number; pace?: number; note?: string; showGoal?: boolean }> = ({
+  label,
+  read,
+  goal,
+  pace = 0,
+  note,
+  showGoal,
+}) => {
+  const ratio = goal ? read / goal : 0;
+  const percent = Math.floor(ratio * 100);
+  const width = Math.min(100, ratio * GOAL_AT);
+  const inside = width >= 18;
   return (
-    <div className="space-y-1">
-      <div className="flex items-baseline justify-between">
-        <span className={`font-bold text-slate-700 ${compact ? 'text-[11px]' : 'text-xs'}`}>{REV_PERIOD_LABEL[s.period]}</span>
-        <span className={`text-slate-500 ${compact ? 'text-[10px]' : 'text-[11px]'}`}>
-          <b className="text-slate-800">{s.read}</b> / {s.goal}장 · <b className="text-slate-800">{s.percent}%</b>
+    <div role="img" aria-label={`${label} ${goal}장 목표 중 ${read}장, ${percent}%${note ? `, ${note}` : ''}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[15px] font-bold text-white">{label}</span>
+        <span className="text-[13px] font-semibold text-[#b9c0dc] tabular-nums">
+          {read}장 / {goal}장
         </span>
       </div>
-      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-        <div className={`h-full rounded-full transition-all ${barColor(s.percent)}`} style={{ width: `${s.percent}%` }} />
+      <div className="relative mt-2 h-10 rounded-md bg-[#222848] overflow-hidden">
+        {pace > 0 && <span className="absolute inset-y-0 left-0 bg-[#39426f]" style={{ width: `${Math.min(1, pace / goal) * GOAL_AT}%` }} />}
+        <span
+          className="absolute left-0 top-1/2 -translate-y-1/2 h-[18px] rounded-r-[4px] bg-[#4ac8f0] flex items-center justify-end transition-[width] duration-300 motion-reduce:transition-none"
+          style={{ width: `${width}%` }}
+        >
+          {/* 목표를 넘기면 숫자를 목표선 왼쪽에 둬 겹치지 않게 함 */}
+          {inside && <span className="pr-2 text-[13px] font-extrabold text-[#0d1530] tabular-nums" style={width > GOAL_AT ? { marginRight: `${((width - GOAL_AT) / width) * 100}%` } : undefined}>{percent > 999 ? '999%+' : `${percent}%`}</span>}
+        </span>
+        {!inside && (
+          <span className="absolute top-1/2 -translate-y-1/2 text-[13px] font-bold text-white tabular-nums" style={{ left: `calc(${width}% + 8px)` }}>
+            {percent}%
+          </span>
+        )}
+        <span className="absolute inset-y-0 w-1 bg-white" style={{ left: `${GOAL_AT}%` }} />
+        {showGoal && width <= GOAL_AT + 1 && (
+          <span className="absolute top-1/2 -translate-y-1/2 pl-2.5 text-xs font-bold text-white" style={{ left: `${GOAL_AT}%` }}>
+            목표
+          </span>
+        )}
       </div>
-      {!compact && s.period !== 'day' && (
-        <p className={`text-[10px] ${behind ? 'text-rose-500' : 'text-emerald-600'}`}>
-          오늘까지 목표 {s.goalSoFar}장 {behind ? `· ${s.goalSoFar - s.read}장 부족` : '· 잘 따라가고 있어요'}
-        </p>
-      )}
+      {note && <p className="mt-1.5 text-xs font-medium text-[#b9c0dc]">{note}</p>}
+    </div>
+  );
+};
+
+const PeriodBullets: React.FC<{ stats: { day: RevPeriodStats; week: RevPeriodStats; month: RevPeriodStats }; daily: RevDailySummary }> = ({ stats, daily }) => {
+  // 누적 합계: 아래 날짜별 기록과 같은 자료(다른 기기 포함). 같은 날 같은 장은 한 번만 셈
+  const totalChapters = daily.days.reduce((n, d) => n + d.chapters.length, 0);
+  const note = (s: RevPeriodStats) => {
+    const gap = s.goalSoFar - s.read;
+    return gap > 0 ? `오늘까지 ${s.goalSoFar}장 · ${gap}장 남음` : `오늘까지 ${s.goalSoFar}장 · 잘 따라가고 있습니다`;
+  };
+  return (
+    <div className="rounded-2xl bg-[#14182f] p-4 sm:p-5 space-y-4">
+      <BulletRow label={REV_PERIOD_LABEL.day} read={stats.day.read} goal={stats.day.goal} showGoal />
+      <BulletRow label={REV_PERIOD_LABEL.week} read={stats.week.read} goal={stats.week.goal} pace={stats.week.goalSoFar} showGoal={stats.day.read > stats.day.goal} note={note(stats.week)} />
+      <BulletRow label={REV_PERIOD_LABEL.month} read={stats.month.read} goal={stats.month.goal} pace={stats.month.goalSoFar} note={note(stats.month)} />
+      <div className="pt-4 border-t border-[#333b63]">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="text-[15px] font-bold text-white">누적 합계</p>
+            <p className="mt-1 text-xs font-medium text-[#b9c0dc] tabular-nums">
+              {daily.activeDays ? `${daily.days[0].date.replace(/-/g, '.')}부터 ${daily.activeDays}일 낭독` : '낭독하면 여기에 쌓입니다'}
+            </p>
+          </div>
+          <p className="text-[32px] leading-none font-extrabold text-[#f6d27a] tabular-nums">
+            {totalChapters.toLocaleString()}
+            <span className="ml-0.5 text-base font-bold">장</span>
+          </p>
+        </div>
+        <div className="mt-4">
+          <BulletRow
+            label={`${daily.total + 1}회째 읽는 중`}
+            read={daily.current}
+            goal={22}
+            note={daily.total ? `1–22장 전체를 ${daily.total}회 완독했습니다` : '1–22장을 모두 읽으면 1회 완독입니다'}
+          />
+        </div>
+      </div>
     </div>
   );
 };
@@ -186,40 +245,27 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
               )}
             </div>
 
-            {/* 장별 현황 (이번 달) */}
+            {/* 이번 달 구간별 달성률 */}
             <div className="space-y-2">
-              <p className="text-xs font-bold text-slate-600">
-                {sec.label} 장별 현황 <span className="font-normal text-slate-400">(이번 달 낭독한 장 · 눌러서 낭독)</span>
-              </p>
-              <div className="grid grid-cols-6 gap-1.5">
-                {Array.from({ length: sec.end - sec.start + 1 }, (_, i) => sec.start + i).map((ch) => {
-                  const today = stats.day.chapters.includes(ch);
-                  const month = stats.month.chapters.includes(ch);
-                  return (
-                    <button
-                      key={ch}
-                      type="button"
-                      onClick={() => {
-                        setOpen(false);
-                        onReadChapter(ch);
-                      }}
-                      className={`aspect-square rounded-xl text-xs font-bold border transition ${
-                        today
-                          ? 'bg-emerald-500 text-white border-emerald-500'
-                          : month
-                          ? 'bg-indigo-100 text-indigo-700 border-indigo-200'
-                          : 'bg-white text-slate-500 border-slate-200 hover:border-indigo-300'
-                      } ${ch === next ? 'ring-2 ring-indigo-400' : ''}`}
-                    >
-                      {ch}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex gap-3 text-[10px] text-slate-500">
-                <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded bg-emerald-500 inline-block" />오늘</span>
-                <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded bg-indigo-100 border border-indigo-200 inline-block" />이번 달</span>
-                <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded ring-2 ring-indigo-400 inline-block" />다음 장</span>
+              <p className="text-xs font-bold text-slate-600">이번 달에 읽은 장</p>
+              <div className="rounded-2xl bg-[#14182f] p-4 sm:p-5 space-y-4">
+                {(['A', 'B'] as const)
+                  .filter((id) => stats.settings.section === 'AUTO' || stats.settings.section === id)
+                  .map((id, i) => {
+                    const g = REV_SECTIONS[id];
+                    const all = Array.from({ length: g.end - g.start + 1 }, (_, k) => g.start + k);
+                    const left = all.filter((ch) => !stats.month.chapters.includes(ch));
+                    return (
+                      <BulletRow
+                        key={id}
+                        label={g.label}
+                        read={all.length - left.length}
+                        goal={all.length}
+                        showGoal={i === 0}
+                        note={left.length ? `남은 장: ${formatChapterRanges(left)}` : '모두 읽었습니다'}
+                      />
+                    );
+                  })}
               </div>
             </div>
 
@@ -371,11 +417,7 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
           </div>
         </div>
 
-        <div className="space-y-2">
-          <ProgressRow s={stats.day} compact={!inline} />
-          <ProgressRow s={stats.week} compact={!inline} />
-          <ProgressRow s={stats.month} compact={!inline} />
-        </div>
+        <PeriodBullets stats={stats} daily={daily} />
 
         <p className="text-center text-[12px] font-bold text-indigo-700 bg-indigo-50 rounded-xl px-3 py-2">{planHint}</p>
         <button
@@ -413,11 +455,7 @@ export const RevelationReadingCard: React.FC<Props> = ({ userEmail, onReadChapte
             </div>
 
             {/* 진행률 */}
-            <div className="space-y-3 bg-slate-50 rounded-2xl p-4">
-              <ProgressRow s={stats.day} />
-              <ProgressRow s={stats.week} />
-              <ProgressRow s={stats.month} />
-            </div>
+            <PeriodBullets stats={stats} daily={daily} />
 
             {detailBody}
 

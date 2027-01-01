@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BIBLE_BOOKS } from '../data/bibleData';
+import { BIBLE_BOOKS, clearReadRecords } from '../data/bibleData';
 import { getOrSyncAdminMembers } from '../services/authService';
 import {
   fetchMemberDetailedProgress,
@@ -117,6 +117,8 @@ export function AdminManualCheckPanel({ adminEmail, adminName, isAdmin = false }
       if (on) next.add(`${book}-${ch}`);
       else next.delete(`${book}-${ch}`);
     }
+    // 체크 없이 녹음만 있는 장도 캘린더·진도에서 함께 비움
+    if (!on && isSelf) clearReadRecords({ keys: Array.from({ length: chapters }, (_, i) => `${book}-${i + 1}`) }, target);
     commit(next);
   };
 
@@ -289,8 +291,8 @@ export function AdminManualCheckPanel({ adminEmail, adminName, isAdmin = false }
             </h3>
             <p className="text-sm text-slate-600 leading-relaxed">
               {confirm.kind === 'all'
-                ? `${targetInfo?.name || '회원'}님의 1,189장 완독 체크를 모두 지웁니다. 되돌릴 수 없습니다. 진행할까요?`
-                : `${targetInfo?.name || '회원'}님의 ${confirm.book} ${confirm.chapters}장 체크를 모두 지웁니다. 진행할까요?`}
+                ? `${targetInfo?.name || '회원'}님의 1,189장 완독 체크와 통독 캘린더 기록을 모두 지웁니다. 녹음 파일은 남습니다. 되돌릴 수 없습니다. 진행할까요?`
+                : `${targetInfo?.name || '회원'}님의 ${confirm.book} ${confirm.chapters}장 체크와 캘린더 기록을 모두 지웁니다. 녹음 파일은 남습니다. 진행할까요?`}
             </p>
             <div className="flex gap-2">
               <button
@@ -303,8 +305,10 @@ export function AdminManualCheckPanel({ adminEmail, adminName, isAdmin = false }
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm.kind === 'all') commit(new Set<string>());
-                  else setBook(confirm.book, confirm.chapters, false);
+                  if (confirm.kind === 'all') {
+                    if (isSelf) clearReadRecords('all', target); // 통독 캘린더까지 함께 비움
+                    commit(new Set<string>());
+                  } else setBook(confirm.book, confirm.chapters, false);
                   setConfirm(null);
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white font-black cursor-pointer hover:bg-rose-700"

@@ -963,9 +963,83 @@ export function getCompletedChapters(userEmail?: string): Set<string> {
   return new Set<string>();
 }
 
+// ───────── 초기화·체크 해제한 기록을 통독 캘린더와 진도에서 함께 빼기 ─────────
+// 녹음 파일은 지우지 않으므로, 초기화한 시각을 적어 두고 그보다 먼저 남긴 녹음은 읽은 기록으로 세지 않음.
+//   all = 전체, c:책-장 = 그 장, k:책-장 = 캘린더에서만 그 장, 날짜|책-장 = 캘린더에서만 그날 그 장
+const READ_CLEARED_KEY = 'superbible_read_cleared_v1';
+
+export function getReadCleared(userEmail?: string): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(getUserScopeKey(READ_CLEARED_KEY, userEmail)) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+/** 이 녹음(또는 기록)이 초기화되기 전 것인지. date 를 주면 캘린더 전용 초기화까지 확인 */
+export function isReadCleared(cleared: Record<string, number>, key: string, at: number, date?: string): boolean {
+  const marks = [cleared.all, cleared[`c:${key}`]];
+  if (date) marks.push(cleared[`k:${key}`], cleared[`${date}|${key}`]);
+  const clearedAt = Math.max(...marks.map((m) => m || 0));
+  return clearedAt > 0 && at <= clearedAt;
+}
+
+export function clearReadRecords(
+  target: 'all' | { keys: string[]; from?: string; to?: string; calendarOnly?: boolean },
+  userEmail?: string
+): void {
+  try {
+    const now = Date.now();
+    const logKey = getUserScopeKey(READ_LOG_KEY, userEmail);
+    const clearedKey = getUserScopeKey(READ_CLEARED_KEY, userEmail);
+    const todayKey = getUserScopeKey(TODAY_READ_STORAGE_KEY, userEmail);
+    if (target === 'all') {
+      localStorage.setItem(clearedKey, JSON.stringify({ all: now }));
+      localStorage.removeItem(logKey);
+      localStorage.removeItem(todayKey);
+      return;
+    }
+    const { keys, from, to, calendarOnly } = target;
+    if (!keys.length) return;
+    const gone = new Set(keys);
+    const cleared = getReadCleared(userEmail);
+    if (from && to) {
+      const end = new Date(`${to}T00:00:00`);
+      for (const d = new Date(`${from}T00:00:00`); d <= end; d.setDate(d.getDate() + 1)) {
+        const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        keys.forEach((k) => (cleared[`${date}|${k}`] = now));
+      }
+    } else {
+      keys.forEach((k) => (cleared[`${calendarOnly ? 'k' : 'c'}:${k}`] = now));
+    }
+    localStorage.setItem(clearedKey, JSON.stringify(cleared));
+
+    const inRange = (d: string) => !from || !to || (d >= from && d <= to);
+    const log = JSON.parse(localStorage.getItem(logKey) || '{}') || {};
+    Object.keys(log).forEach((d) => {
+      if (!inRange(d) || !Array.isArray(log[d])) return;
+      log[d] = log[d].filter((k: string) => !gone.has(k));
+      if (!log[d].length) delete log[d];
+    });
+    localStorage.setItem(logKey, JSON.stringify(log));
+
+    const today = JSON.parse(localStorage.getItem(todayKey) || 'null');
+    if (today && Array.isArray(today.chapters) && inRange(today.date)) {
+      today.chapters = today.chapters.filter((k: string) => !gone.has(k));
+      today.count = today.chapters.length;
+      localStorage.setItem(todayKey, JSON.stringify(today));
+    }
+  } catch (e) {
+    console.error('Failed to clear read records:', e);
+  }
+}
+
 export function saveCompletedChapters(chaptersSet: Set<string>, userEmail?: string): void {
   try {
     const key = getUserScopeKey(COMPLETED_CHAPTERS_STORAGE_KEY, userEmail);
+    // 완독이 해제된 장은 캘린더에서도 뺌 (책 초기화·장 체크 해제·다른 기기에서 해제한 것 포함)
+    const removed = [...getCompletedChapters(userEmail)].filter((k) => !chaptersSet.has(k));
+    if (removed.length) clearReadRecords({ keys: removed }, userEmail);
     localStorage.setItem(key, JSON.stringify(Array.from(chaptersSet)));
     window.dispatchEvent(new CustomEvent('superbible_progress_saved'));
   } catch (e) {
@@ -1146,6 +1220,8 @@ export function markChapterRangeCompleted(
   const start = Math.max(1, Math.min(startChapter, endChapter));
   const end = Math.max(startChapter, endChapter);
   const processedChapters: number[] = [];
+  // 범위 초기화: 체크 없이 녹음만 있는 장도 함께 비움
+  if (!isCompleted) clearReadRecords({ keys: Array.from({ length: end - start + 1 }, (_, i) => `${book}-${start + i}`) });
 
   for (let ch = start; ch <= end; ch++) {
     const chapterKey = `${book}-${ch}`;
@@ -1202,6 +1278,7 @@ export function resetAllReadingProgress(): void {
     // 사용자별 저장소(이메일 키)에 저장된 완독 기록 초기화
     saveCompletedVerses(new Set<string>());
     saveCompletedChapters(new Set<string>());
+    clearReadRecords('all');
     localStorage.removeItem(READ_VERSES_STORAGE_KEY);
     localStorage.removeItem(COMPLETED_CHAPTERS_STORAGE_KEY);
     localStorage.removeItem(IN_PROGRESS_CHAPTERS_KEY);

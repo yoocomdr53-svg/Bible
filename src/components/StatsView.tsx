@@ -25,11 +25,11 @@ import {
   getCompletedChapters,
   getTodayReadCount,
 } from '../data/bibleData';
-import { countReadDaysThisMonth, getReadingByDate } from '../services/readingLogService';
+import { countReadDaysThisMonth, getReadingByDate, recordedAt } from '../services/readingLogService';
 import { ReadingCalendar } from './ReadingCalendar';
 import { AudioShareModal, AudioShareData } from './AudioShareModal';
 import { getUserRecordings, deleteUserRecordingFromStore } from '../services/authService';
-import { getUserScopeKey } from '../data/bibleData';
+import { getReadCleared, getUserScopeKey, isReadCleared } from '../data/bibleData';
 import { deleteAudioFromStorage } from '../utils/audioStorage';
 import { loadRecordingAudio, describePlayError, AUDIO_MISSING_MESSAGE } from '../services/recordingAudioService';
 
@@ -231,6 +231,18 @@ export const StatsView: React.FC<StatsViewProps> = ({
   // -------------------------------------------------------------
   // 1. EXTRACT ALL COMPLETED/RECITED CHAPTERS BY CURRENT USER
   // -------------------------------------------------------------
+  // 초기화하기 전에 남긴 녹음은 보관함에는 남기되 진도·통계에서는 뺌
+  const clearedJson = JSON.stringify(getReadCleared(user?.email));
+  const cleared = useMemo<Record<string, number>>(() => JSON.parse(clearedJson), [clearedJson]);
+  const statRecordings = useMemo(
+    () =>
+      allRecordings.filter((r) => {
+        const chs = extractChaptersFromRec(r);
+        return !chs.length ? !(cleared.all && recordedAt(r.id) <= cleared.all) : chs.some((k) => !isReadCleared(cleared, k, recordedAt(r.id)));
+      }),
+    [allRecordings, cleared]
+  );
+
   const allUserCompletedChapters = useMemo(() => {
     const set = new Set<string>();
 
@@ -239,13 +251,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
     completedStore.forEach((k) => set.add(k));
 
     // 2) From user recordings
-    allRecordings.forEach((r) => {
+    statRecordings.forEach((r) => {
       const chs = extractChaptersFromRec(r);
-      chs.forEach((chKey) => set.add(chKey));
+      chs.forEach((chKey) => !isReadCleared(cleared, chKey, recordedAt(r.id)) && set.add(chKey));
     });
 
     return set;
-  }, [allRecordings, user?.email]);
+  }, [statRecordings, cleared, user?.email]);
 
   // -------------------------------------------------------------
   // 2. DYNAMIC PROGRESS CALCULATION: 신약 통독 진행 현황 (사용자 실제 낭독 기준)
@@ -405,7 +417,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
       // Count chapters recorded on that date
       let count = 0;
-      allRecordings.forEach((r) => {
+      statRecordings.forEach((r) => {
         const rDateClean = (r.date || '').replace(/\./g, '-');
         if (rDateClean === dashDate || r.date === dotDate || r.date === dashDate) {
           const chs = extractChaptersFromRec(r);
@@ -426,7 +438,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
         isToday,
       };
     });
-  }, [now, allRecordings, todayReadCount]);
+  }, [now, statRecordings, todayReadCount]);
 
   const weeklyTotal = useMemo(() => {
     return weeklyData.reduce((acc, cur) => acc + cur.count, 0);
@@ -447,14 +459,14 @@ export const StatsView: React.FC<StatsViewProps> = ({
     const prefixDot = `${currentYearNum}.${String(currentMonthNum).padStart(2, '0')}.`;
     const prefixDash = `${currentYearNum}-${String(currentMonthNum).padStart(2, '0')}-`;
     let count = 0;
-    allRecordings.forEach((r) => {
+    statRecordings.forEach((r) => {
       if (r.date && (r.date.startsWith(prefixDot) || r.date.startsWith(prefixDash))) {
         const chs = extractChaptersFromRec(r);
         count += Math.max(1, chs.length);
       }
     });
     return Math.max(count, todayReadCount);
-  }, [currentYearNum, currentMonthNum, allRecordings, todayReadCount]);
+  }, [currentYearNum, currentMonthNum, statRecordings, todayReadCount]);
 
   const monthlyTarget = 30; // 1 month goal (1 chapter per day)
   const monthlyGoalPercent = Math.round((currentMonthChapters / monthlyTarget) * 100);
@@ -480,7 +492,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       const prefixDash = `${mYear}-${String(mMonth).padStart(2, '0')}-`;
 
       let count = 0;
-      allRecordings.forEach((r) => {
+      statRecordings.forEach((r) => {
         if (r.date && (r.date.startsWith(prefixDot) || r.date.startsWith(prefixDash))) {
           const chs = extractChaptersFromRec(r);
           count += Math.max(1, chs.length);
@@ -499,7 +511,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
         growth: count > 0 ? `+${count}장` : '0장',
       };
     });
-  }, [currentYearNum, now, allRecordings, currentMonthChapters, monthlyTarget]);
+  }, [currentYearNum, now, statRecordings, currentMonthChapters, monthlyTarget]);
 
   // Max value for monthly chart Y-axis
   const maxMonthlyVal = Math.max(30, Math.max(...monthlyData.map((m) => m.count)) + 5);

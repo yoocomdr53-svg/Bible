@@ -5,7 +5,7 @@
  *  - 진행률 = 기간 안에 낭독한 장 수 ÷ 기간 목표 (최대 100%)
  *  - 기록: 이 기기(사용자별) + 구글 시트 [계시록_낭독기록] (관리자 화면에서 전체 회원 현황 조회)
  */
-import { getUserScopeKey, getTodayDateString } from '../data/bibleData';
+import { clearReadRecords, getUserScopeKey, getTodayDateString } from '../data/bibleData';
 import { sendPayloadToGoogleScript } from './googleSheetsSync';
 import { findRosterMemberFor } from './authService';
 
@@ -217,7 +217,10 @@ export function setRevChaptersChecked(chapters: number[], dateStr: string, check
         log.splice(i, 1);
       }
     }
-    if (changed.length) deleteFromSheet({ from: dateStr, to: dateStr, chapters: changed });
+    if (changed.length) {
+      deleteFromSheet({ from: dateStr, to: dateStr, chapters: changed });
+      clearReadRecords({ keys: changed.map((ch) => `${REV_BOOK}-${ch}`), from: dateStr, to: dateStr });
+    }
   }
   if (changed.length) {
     saveRevLog(log);
@@ -234,22 +237,27 @@ export const REV_RESET_LABEL: Record<RevResetScope, string> = {
   all: '전체 기록',
 };
 
-/** 기록 초기화 (이 기기 + 구글 시트) — 지운 개수 반환 */
+const REV_KEYS = () => Array.from({ length: 22 }, (_, i) => `${REV_BOOK}-${i + 1}`);
+
+/** 기록 초기화 (이 기기 + 구글 시트 + 통독 캘린더) — 지운 개수 반환 */
 export function resetRevelation(scope: RevResetScope): number {
   const log = getRevLog();
   let keep: RevLogEntry[];
   if (scope === 'all') {
     keep = [];
     deleteFromSheet({});
+    clearReadRecords({ keys: REV_KEYS(), calendarOnly: true });
   } else {
     const { from, to } = periodRange(scope);
     const f = toDateStr(from), t = toDateStr(to);
     keep = log.filter((e) => e.d < f || e.d > t);
     deleteFromSheet({ from: f, to: t });
+    clearReadRecords({ keys: REV_KEYS(), from: f, to: t });
   }
   const removed = log.length - keep.length;
   saveRevLog(keep);
   window.dispatchEvent(new CustomEvent(REV_CHANGED_EVENT));
+  window.dispatchEvent(new CustomEvent('superbible_today_read_changed')); // 통독 캘린더도 다시 그림
   return removed;
 }
 

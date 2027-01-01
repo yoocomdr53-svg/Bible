@@ -1121,7 +1121,7 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (window.confirm('현재 1독 진행 중인 모든 장의 읽기 완료 기록을 초기화하시겠습니까?')) {
+                if (window.confirm('현재 1독의 읽기 완료 기록과 통독 캘린더 기록을 모두 초기화하시겠습니까? (녹음 파일은 남습니다)')) {
                   resetAllReadingProgress();
                 }
               }}
@@ -2355,8 +2355,8 @@ export const ChallengeView: React.FC<ChallengeViewProps> = ({
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
                 {matrixConfirm.kind === 'all'
-                  ? '성경 66권 1,189장의 완독 체크를 모두 지웁니다. 되돌릴 수 없습니다. 진행할까요?'
-                  : `${matrixConfirm.book} ${matrixConfirm.chapters}장의 완독 체크를 모두 지웁니다. 진행할까요?`}
+                  ? '성경 66권 1,189장의 완독 체크와 통독 캘린더 기록을 모두 지웁니다. 녹음 파일은 남습니다. 되돌릴 수 없습니다. 진행할까요?'
+                  : `${matrixConfirm.book} ${matrixConfirm.chapters}장의 완독 체크와 캘린더 기록을 모두 지웁니다. 진행할까요?`}
               </p>
               <div className="flex gap-2">
                 <button
